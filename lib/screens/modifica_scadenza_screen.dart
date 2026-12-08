@@ -1,0 +1,556 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import '../main.dart';
+import '../models/scadenza.dart';
+import '../services/alarm_service.dart';
+import '../services/category_service.dart';
+import '../services/database_helper.dart';
+
+class _AnticipoOption {
+  final int minuti;
+  final String label;
+
+  const _AnticipoOption({required this.minuti, required this.label});
+}
+
+class ModificaScadenzaScreen extends StatefulWidget {
+  final Scadenza scadenza;
+  const ModificaScadenzaScreen({super.key, required this.scadenza});
+
+  @override
+  State<ModificaScadenzaScreen> createState() => _ModificaScadenzaScreenState();
+}
+
+class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final ImagePicker _picker = ImagePicker();
+  late TextEditingController _titoloCtrl;
+  late TextEditingController _importoCtrl;
+  String? _imagePath;
+
+  List<String> _categorie = [];
+  late String _categoria;
+  late String _periodicita;
+  late bool _isEntrata;
+  late DateTime _dataScadenza;
+  late bool _svegliaAnticipoAttiva;
+  late int _minutiAnticipoSveglia;
+  late bool _svegliaAttiva;
+  late TimeOfDay _oraSveglia;
+  late bool _eseguita;
+  late bool _attiva;
+
+  final List<String> _periodicitaList = [
+    'Una tantum',
+    'Mensile',
+    'Bimestrale',
+    'Trimestrale',
+    'Quadrimestrale',
+    'Annuale',
+  ];
+
+  static const List<_AnticipoOption> _anticipoOptions = [
+    _AnticipoOption(minuti: 15, label: '15 minuti prima'),
+    _AnticipoOption(minuti: 30, label: '30 minuti prima'),
+    _AnticipoOption(minuti: 60, label: '1 ora prima'),
+    _AnticipoOption(minuti: 180, label: '3 ore prima'),
+    _AnticipoOption(minuti: 1440, label: '1 giorno prima'),
+    _AnticipoOption(minuti: 2880, label: '2 giorni prima'),
+    _AnticipoOption(minuti: 10080, label: '1 settimana prima'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.scadenza;
+    _titoloCtrl = TextEditingController(text: s.titolo);
+    _importoCtrl = TextEditingController(
+      text: s.importo != null ? s.importo!.toStringAsFixed(2) : '',
+    );
+    _categoria = s.categoria;
+    _periodicita =
+        _periodicitaList.contains(s.periodicita) ? s.periodicita : _periodicitaList.first;
+    _isEntrata = s.isEntrata;
+    _dataScadenza = s.dataScadenza;
+    _svegliaAnticipoAttiva = s.svegliaAnticipoAttiva;
+    _minutiAnticipoSveglia = _anticipoOptions.any((o) => o.minuti == s.minutiAnticipoSveglia)
+        ? s.minutiAnticipoSveglia
+        : 1440;
+    _svegliaAttiva = s.svegliaAttiva;
+    _eseguita = s.eseguita;
+    _attiva = s.attiva;
+    _imagePath = s.imagePath;
+
+    final parts = s.oraSveglia.split(':');
+    final h = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 9) : 9;
+    final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+    _oraSveglia = TimeOfDay(hour: h, minute: m);
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    final cats = await CategoryService.instance.getCategories();
+    if (!mounted) return;
+    final merged = List<String>.from(cats);
+    if (_categoria.trim().isNotEmpty && !merged.contains(_categoria)) {
+      merged.insert(0, _categoria);
+    }
+    setState(() {
+      _categorie = merged;
+      if (_categoria.isEmpty && merged.isNotEmpty) {
+        _categoria = merged.first;
+      }
+    });
+  }
+
+  Future<void> _scegliImmagine(ImageSource source) async {
+    final img = await _picker.pickImage(
+      source: source,
+      maxWidth: 512,
+      maxHeight: 512,
+      imageQuality: 85,
+    );
+    if (img == null) return;
+
+    String savedPath = img.path;
+    if (!kIsWeb) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final imgDir = Directory(p.join(docsDir.path, 'scadenze_imgs'));
+      if (!await imgDir.exists()) {
+        await imgDir.create(recursive: true);
+      }
+      final ext = p.extension(img.path).isNotEmpty ? p.extension(img.path) : '.jpg';
+      final dest = p.join(imgDir.path, 'scad_${DateTime.now().millisecondsSinceEpoch}$ext');
+      await File(img.path).copy(dest);
+      savedPath = dest;
+    }
+
+    if (!mounted) return;
+    setState(() => _imagePath = savedPath);
+  }
+
+  void _mostraOpzioniImmagine() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!kIsWeb)
+              ListTile(
+                leading: const Icon(Icons.camera_alt, color: kAppPrimary),
+                title: const Text('Scatta foto'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _scegliImmagine(ImageSource.camera);
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: kAppPrimary),
+              title: const Text('Scegli da galleria'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _scegliImmagine(ImageSource.gallery);
+              },
+            ),
+            if (_imagePath != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: kAppDanger),
+                title: const Text('Rimuovi immagine'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _imagePath = null);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImagePreview() {
+    if (_imagePath == null || _imagePath!.isEmpty) {
+      return Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: kAppPrimary.withOpacity(0.1),
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(Icons.add_a_photo_outlined, color: kAppPrimary, size: 22),
+      );
+    }
+    return ClipOval(
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: kIsWeb
+            ? Image.network(
+                _imagePath!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary),
+              )
+            : Image.file(
+                File(_imagePath!),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary),
+              ),
+      ),
+    );
+  }
+
+  Future<void> _aggiungiCategoria() async {
+    await CategoryService.instance.showAddCategoryDialog(
+      context,
+      onCreated: (created) async {
+        final cats = await CategoryService.instance.getCategories();
+        if (!mounted) return;
+        setState(() {
+          _categorie = cats;
+          _categoria = created;
+        });
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _titoloCtrl.dispose();
+    _importoCtrl.dispose();
+    super.dispose();
+  }
+
+  String _formatTime(TimeOfDay t) {
+    final h = t.hour.toString().padLeft(2, '0');
+    final m = t.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
+  double? _parseImportoNullable() {
+    final raw = _importoCtrl.text.trim().replaceAll(',', '.');
+    if (raw.isEmpty) return null;
+    return double.tryParse(raw);
+  }
+
+  Future<void> _salva() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_categoria.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Seleziona o crea una categoria.')),
+      );
+      return;
+    }
+    final importo = _parseImportoNullable();
+    final dataConOra = DateTime(
+      _dataScadenza.year,
+      _dataScadenza.month,
+      _dataScadenza.day,
+      _oraSveglia.hour,
+      _oraSveglia.minute,
+    );
+
+    final aggiornata = widget.scadenza.copyWith(
+      titolo: _titoloCtrl.text.trim(),
+      categoria: _categoria.trim(),
+      importo: importo,
+      clearImporto: importo == null,
+      isEntrata: _isEntrata,
+      periodicita: _periodicita,
+      dataScadenza: dataConOra,
+      svegliaAnticipoAttiva: _svegliaAnticipoAttiva,
+      minutiAnticipoSveglia: _minutiAnticipoSveglia,
+      svegliaAttiva: _svegliaAttiva,
+      oraSveglia: _formatTime(_oraSveglia),
+      eseguita: _eseguita,
+      attiva: _attiva,
+      synced: false,
+      imagePath: _imagePath,
+      clearImage: _imagePath == null,
+    );
+
+    await DatabaseHelper.instance.updateScadenza(aggiornata);
+    await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
+
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+
+  Future<void> _elimina() async {
+    if (widget.scadenza.id == null) return;
+    await DatabaseHelper.instance.deleteScadenza(widget.scadenza.id!);
+    await AlarmService.instance.cancelAlarmForScadenza(widget.scadenza.id!);
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final df = DateFormat('dd/MM/yyyy');
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text('Modifica Descrizione e Scadenza'),
+        actions: [
+          if (widget.scadenza.id != null)
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Elimina scadenza',
+              onPressed: _elimina,
+            ),
+        ],
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextFormField(
+              controller: _titoloCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Descrizione / Titolo attività',
+                helperText: 'Modifica qui la descrizione completa della scadenza/attività',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty) ? 'Inserisci una descrizione' : null,
+            ),
+            const SizedBox(height: 14),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: Colors.grey.shade400),
+              ),
+              leading: _buildImagePreview(),
+              title: const Text('Immagine attività (opzionale)'),
+              subtitle: Text(
+                _imagePath != null
+                    ? 'Verrà mostrata al posto della sveglia nella lista'
+                    : 'Tocca per allegare una foto o icona personalizzata',
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: _imagePath != null
+                  ? IconButton(
+                      icon: const Icon(Icons.close, color: kAppDanger),
+                      tooltip: 'Rimuovi immagine',
+                      onPressed: () => setState(() => _imagePath = null),
+                    )
+                  : const Icon(Icons.chevron_right),
+              onTap: _mostraOpzioniImmagine,
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Categoria', style: TextStyle(fontWeight: FontWeight.bold)),
+                TextButton.icon(
+                  onPressed: _aggiungiCategoria,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Nuova Categoria'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (_categorie.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(child: Text('Nessuna categoria disponibile.')),
+                    ElevatedButton(
+                      onPressed: _aggiungiCategoria,
+                      child: const Text('Crea'),
+                    ),
+                  ],
+                ),
+              )
+            else
+              DropdownButtonFormField<String>(
+                value: _categorie.contains(_categoria) ? _categoria : _categorie.first,
+                decoration: const InputDecoration(
+                  labelText: 'Categoria',
+                  border: OutlineInputBorder(),
+                ),
+                items: _categorie.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() => _categoria = val);
+                },
+              ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _importoCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Importo (€) - lascia vuoto se non noto',
+                prefixText: '€ ',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SwitchListTile(
+              title: const Text('Segnata come eseguita'),
+              subtitle: const Text('Se disattivato resta aperta e attiva'),
+              activeColor: kAppPrimary,
+              value: _eseguita,
+              onChanged: (v) => setState(() => _eseguita = v),
+            ),
+            SwitchListTile(
+              title: const Text('Scadenza attiva'),
+              activeColor: kAppPrimary,
+              value: _attiva,
+              onChanged: (v) => setState(() => _attiva = v),
+            ),
+            SwitchListTile(
+              title: const Text('È un incasso (Entrata)'),
+              activeColor: kAppPrimary,
+              value: _isEntrata,
+              onChanged: (v) => setState(() => _isEntrata = v),
+            ),
+            const SizedBox(height: 8),
+            const Text('Periodicità', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _periodicitaList.map((p) {
+                final sel = _periodicita == p;
+                return ChoiceChip(
+                  label: Text(p),
+                  selected: sel,
+                  selectedColor: kAppPrimary,
+                  labelStyle: TextStyle(color: sel ? Colors.white : Colors.black87),
+                  onSelected: (_) => setState(() => _periodicita = p),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: Colors.grey.shade400),
+              ),
+              leading: const Icon(Icons.calendar_today, color: kAppPrimary),
+              title: const Text('Data Scadenza'),
+              subtitle: Text(df.format(_dataScadenza)),
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _dataScadenza,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2040),
+                );
+                if (picked != null) setState(() => _dataScadenza = picked);
+              },
+            ),
+            const SizedBox(height: 18),
+            const Text('Doppia Sveglia / Alert', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('1. Promemoria anticipato'),
+              subtitle: const Text('Avvisa prima della scadenza dell\'evento'),
+              activeColor: kAppPrimary,
+              value: _svegliaAnticipoAttiva,
+              onChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
+            ),
+            if (_svegliaAnticipoAttiva) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey.shade400),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.notifications_active_outlined, color: kAppPrimary),
+                        SizedBox(width: 12),
+                        Text('Anticipo alert'),
+                      ],
+                    ),
+                    DropdownButton<int>(
+                      underline: const SizedBox.shrink(),
+                      value: _minutiAnticipoSveglia,
+                      items: _anticipoOptions
+                          .map((o) => DropdownMenuItem(value: o.minuti, child: Text(o.label)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _minutiAnticipoSveglia = v);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('2. Sveglia alla scadenza'),
+              subtitle: const Text('Suona nel giorno e all\'orario dell\'evento'),
+              activeColor: kAppPrimary,
+              value: _svegliaAttiva,
+              onChanged: (v) => setState(() => _svegliaAttiva = v),
+            ),
+            if (_svegliaAttiva || _svegliaAnticipoAttiva) ...[
+              const SizedBox(height: 4),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(color: Colors.grey.shade400),
+                ),
+                leading: const Icon(Icons.alarm, color: kAppPrimary),
+                title: const Text('Orario evento / sveglia principale'),
+                subtitle: Text(_formatTime(_oraSveglia)),
+                onTap: () async {
+                  final picked = await showTimePicker(
+                    context: context,
+                    initialTime: _oraSveglia,
+                  );
+                  if (picked != null) setState(() => _oraSveglia = picked);
+                },
+              ),
+            ],
+            const SizedBox(height: 24),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(context).viewPadding.bottom + 24,
+                ),
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: kAppPrimary,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _salva,
+                    icon: const Icon(Icons.save),
+                    label: const Text(
+                      'Salva Modifiche',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
