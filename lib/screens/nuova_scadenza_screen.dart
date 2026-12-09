@@ -8,8 +8,10 @@ import 'package:intl/intl.dart';
 import '../main.dart';
 import '../models/scadenza.dart';
 import '../services/alarm_service.dart';
+import '../services/allegato_attivita_helper.dart';
 import '../services/category_service.dart';
 import '../services/database_helper.dart';
+import '../widgets/oneapp_top_header.dart';
 
 class _OccorrenzaOption {
   final String id;
@@ -58,6 +60,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   TimeOfDay _oraSveglia = const TimeOfDay(hour: 9, minute: 0);
 
   String? _imagePath;
+  String? _allegatoPath;
   String _selectedOccorrenzaId = '6_mesi';
 
   final List<String> _periodicitaList = [
@@ -339,6 +342,20 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     );
   }
 
+  Future<void> _scegliAllegato() async {
+    try {
+      final saved = await AllegatoAttivitaHelper.scegliESalvaAllegato(context: context);
+      if (saved != null && mounted) {
+        setState(() => _allegatoPath = saved);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    }
+  }
+
   Widget _buildAnteprimaMiniatura() {
     final hasImg = _imagePath != null && _imagePath!.isNotEmpty;
     final isAsset = hasImg && _isAssetPath(_imagePath);
@@ -463,51 +480,69 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   }
 
   Future<void> _salva() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_categoria == null || _categoria!.trim().isEmpty) {
+    if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Aggiungi o seleziona una categoria prima di salvare.')),
+        const SnackBar(content: Text('Controlla i campi obbligatori (es. Descrizione / Titolo).')),
       );
       return;
     }
-    final importo = _parseImportoNullable();
-    final isRicorrente = _periodicita != 'Una tantum';
-    final count = isRicorrente ? _calcolaNumeroOccorrenze() : 1;
-    final serieId = isRicorrente ? 'serie_${DateTime.now().millisecondsSinceEpoch}' : null;
 
-    final primaData = DateTime(
-      _dataScadenza.year,
-      _dataScadenza.month,
-      _dataScadenza.day,
-      _oraSveglia.hour,
-      _oraSveglia.minute,
-    );
-
-    for (int i = 0; i < count; i++) {
-      final dt = _aggiungiPeriodo(primaData, _periodicita, i);
-      final s = Scadenza(
-        titolo: _titoloCtrl.text.trim(),
-        categoria: _categoria!.trim(),
-        importo: importo,
-        isEntrata: _isEntrata,
-        periodicita: _periodicita,
-        dataScadenza: dt,
-        svegliaAnticipoAttiva: _svegliaAnticipoAttiva,
-        minutiAnticipoSveglia: _minutiAnticipoSveglia,
-        svegliaAttiva: _svegliaAttiva,
-        oraSveglia: _formatTime(_oraSveglia),
-        eseguita: false,
-        attiva: true,
-        serieId: serieId,
-        synced: false,
-        imagePath: _imagePath,
-      );
-      final id = await DatabaseHelper.instance.insertScadenza(s);
-      await AlarmService.instance.scheduleAlarmForScadenza(s.copyWith(id: id));
+    String categoriaFinale = (_categoria ?? '').trim();
+    if (categoriaFinale.isEmpty) {
+      if (_categorie.isNotEmpty) {
+        categoriaFinale = _categorie.first.trim();
+      } else {
+        categoriaFinale = 'Altro';
+        await CategoryService.instance.addCategory(categoriaFinale);
+      }
     }
 
-    if (!mounted) return;
-    Navigator.of(context).pop(true);
+    try {
+      final importo = _parseImportoNullable();
+      final isRicorrente = _periodicita != 'Una tantum';
+      final count = isRicorrente ? _calcolaNumeroOccorrenze() : 1;
+      final serieId = isRicorrente ? 'serie_${DateTime.now().millisecondsSinceEpoch}' : null;
+
+      final primaData = DateTime(
+        _dataScadenza.year,
+        _dataScadenza.month,
+        _dataScadenza.day,
+        _oraSveglia.hour,
+        _oraSveglia.minute,
+      );
+
+      for (int i = 0; i < count; i++) {
+        final dt = _aggiungiPeriodo(primaData, _periodicita, i);
+        final s = Scadenza(
+          titolo: _titoloCtrl.text.trim(),
+          categoria: categoriaFinale,
+          importo: importo,
+          isEntrata: _isEntrata,
+          periodicita: _periodicita,
+          dataScadenza: dt,
+          svegliaAnticipoAttiva: _svegliaAnticipoAttiva,
+          minutiAnticipoSveglia: _minutiAnticipoSveglia,
+          svegliaAttiva: _svegliaAttiva,
+          oraSveglia: _formatTime(_oraSveglia),
+          eseguita: false,
+          attiva: true,
+          serieId: serieId,
+          synced: false,
+          imagePath: _imagePath,
+          allegatoPath: _allegatoPath,
+        );
+        final id = await DatabaseHelper.instance.insertScadenza(s);
+        await AlarmService.instance.scheduleAlarmForScadenza(s.copyWith(id: id));
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Errore durante il salvataggio: $e')),
+      );
+    }
   }
 
   @override
@@ -516,10 +551,12 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     final isRicorrente = _periodicita != 'Una tantum';
     final totOccorrenzeCalcolate = _calcolaNumeroOccorrenze();
     final hasImage = _imagePath != null && _imagePath!.isNotEmpty;
+    final hasAllegato = _allegatoPath != null && _allegatoPath!.isNotEmpty;
+    final nomeAllegato = hasAllegato ? _allegatoPath!.split(RegExp(r'[/\\]')).last : '';
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Nuova Scadenza')),
+      appBar: const OneAppTopHeader(subtitle: 'Nuova Scadenza'),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -567,6 +604,49 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
                     icon: const Icon(Icons.image_outlined, size: 18),
                     label: Text(hasImage ? 'Cambia' : 'Allega'),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.attach_file, color: kAppPrimary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Allegato attività (PDF, PNG, Word, Excel, TXT, HTML)',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        Text(
+                          hasAllegato ? nomeAllegato : 'Nessun file allegato (opzionale)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _scegliAllegato,
+                    icon: const Icon(Icons.upload_file, size: 18),
+                    label: Text(hasAllegato ? 'Cambia' : 'Allega file'),
+                  ),
+                  if (hasAllegato)
+                    IconButton(
+                      icon: const Icon(Icons.close, color: kAppDanger, size: 20),
+                      tooltip: 'Rimuovi allegato',
+                      onPressed: () => setState(() => _allegatoPath = null),
+                    ),
                 ],
               ),
             ),

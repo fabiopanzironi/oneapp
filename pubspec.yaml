@@ -1,36 +1,28 @@
-name: one_app
-description: OneApp - Gestione Scadenze, Calendario Outlook e Sincronizzazione LAN SQL Server.
+name: oneapp
+description: Gestione scadenze, categorie, card fedelta e sincronizzazione locale.
 publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.2.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  http: ^1.2.2
-  shared_preferences: ^2.3.3
-  sqflite: ^2.4.1
+  intl: ^0.19.0
+  sqflite: ^2.3.3+1
+  sqflite_common_ffi: ^2.3.3
   path: ^1.9.0
   path_provider: ^2.1.4
-  flutter_local_notifications: ^18.0.1
-  timezone: ^0.9.4
-  uuid: ^4.5.1
-  intl: ^0.19.0
+  shared_preferences: ^2.3.2
   image_picker: ^1.1.2
+  url_launcher: ^6.3.1
+  flutter_local_notifications: ^18.0.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_launcher_icons: ^0.14.3
-
-flutter_launcher_icons:
-  android: true
-  ios: false
-  image_path: "assets/logo.png"
-  adaptive_icon_background: "#5C0D0F"
-  adaptive_icon_foreground: "assets/logo.png"
+  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true

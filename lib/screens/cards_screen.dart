@@ -2,9 +2,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../main.dart';
 import '../models/fedelta_card.dart';
 import '../services/database_helper.dart';
+import '../widgets/card_crop_dialog.dart';
+import '../widgets/oneapp_top_header.dart';
 
 class CardsScreen extends StatefulWidget {
   const CardsScreen({super.key});
@@ -33,44 +37,141 @@ class _CardsScreenState extends State<CardsScreen> {
     });
   }
 
+  Future<void> _onReorderCards(int oldIndex, int newIndex) async {
+    if (newIndex > oldIndex) {
+      newIndex -= 1;
+    }
+    if (oldIndex == newIndex) return;
+
+    final updated = List<FedeltaCard>.from(_cards);
+    final moved = updated.removeAt(oldIndex);
+    updated.insert(newIndex, moved);
+
+    setState(() {
+      _cards = updated;
+    });
+
+    await DatabaseHelper.instance.updateCardsOrder(updated);
+  }
+
+  Future<void> _confermaEliminaCard(FedeltaCard card) async {
+    if (card.id == null) return;
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Conferma eliminazione'),
+        content: Text(
+          card.nome.trim().isEmpty
+              ? 'Vuoi davvero eliminare questa card?'
+              : 'Vuoi davvero eliminare la card "${card.nome}"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annulla'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kAppDanger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Elimina'),
+          ),
+        ],
+      ),
+    );
+
+    if (conferma == true) {
+      await DatabaseHelper.instance.deleteCard(card.id!);
+      await _loadCards();
+    }
+  }
+
+  Future<File?> _risolviFileImmagine(String rawPath) async {
+    if (kIsWeb || rawPath.trim().isEmpty) return null;
+    final direct = File(rawPath);
+    if (await direct.exists()) return direct;
+
+    final fileName = p.basename(rawPath);
+    if (fileName.isEmpty) return null;
+    final appDir = await getApplicationDocumentsDirectory();
+    final candidate = File(p.join(appDir.path, 'cards_ritagliate', fileName));
+    if (await candidate.exists()) return candidate;
+    return null;
+  }
+
   Future<void> _aggiungiCartaDialog() async {
     final nomeCtrl = TextEditingController();
     final codiceCtrl = TextEditingController();
+    String? pickedPath;
 
     await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nuova Carta Fedeltà'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nomeCtrl,
-              decoration: const InputDecoration(labelText: 'Nome carta / negozio'),
-            ),
-            TextField(
-              controller: codiceCtrl,
-              decoration: const InputDecoration(labelText: 'Numero / codice'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Nuova Carta Fedeltà'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nomeCtrl,
+                decoration: const InputDecoration(labelText: 'Nome carta / negozio'),
+              ),
+              TextField(
+                controller: codiceCtrl,
+                decoration: const InputDecoration(labelText: 'Numero / codice'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final img = await _picker.pickImage(
+                    source: ImageSource.gallery,
+                    imageQuality: 100,
+                  );
+                  if (img == null) return;
+                  String chosen = img.path;
+                  if (!kIsWeb && mounted) {
+                    final cropped = await Navigator.of(context).push<String>(
+                      MaterialPageRoute(
+                        builder: (_) => CardCropDialog(imageFile: File(img.path)),
+                      ),
+                    );
+                    if (cropped != null && cropped.isNotEmpty) {
+                      chosen = cropped;
+                    }
+                  }
+                  setDialogState(() => pickedPath = chosen);
+                },
+                icon: const Icon(Icons.crop),
+                label: Text(
+                  pickedPath == null
+                      ? 'Scegli e ritaglia foto (opzionale)'
+                      : 'Foto ritagliata pronta',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+            ElevatedButton(
+              onPressed: () async {
+                if (nomeCtrl.text.trim().isEmpty) return;
+                await DatabaseHelper.instance.insertCard(
+                  FedeltaCard(
+                    nome: nomeCtrl.text.trim(),
+                    codice: codiceCtrl.text.trim(),
+                    imagePath: pickedPath,
+                    sortOrder: _cards.length,
+                  ),
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+                await _loadCards();
+              },
+              child: const Text('Salva'),
             ),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          ElevatedButton(
-            onPressed: () async {
-              if (nomeCtrl.text.trim().isEmpty) return;
-              await DatabaseHelper.instance.insertCard(
-                FedeltaCard(
-                  nome: nomeCtrl.text.trim(),
-                  codice: codiceCtrl.text.trim(),
-                ),
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-              await _loadCards();
-            },
-            child: const Text('Salva'),
-          ),
-        ],
       ),
     );
   }
@@ -78,15 +179,77 @@ class _CardsScreenState extends State<CardsScreen> {
   Future<void> _cambiaImmagineCarta(FedeltaCard card, ImageSource source) async {
     final img = await _picker.pickImage(source: source, imageQuality: 100);
     if (img == null || card.id == null) return;
+
+    String finalPath = img.path;
+    if (!kIsWeb && mounted) {
+      final croppedPath = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => CardCropDialog(imageFile: File(img.path)),
+        ),
+      );
+      if (croppedPath != null && croppedPath.isNotEmpty) {
+        finalPath = croppedPath;
+      }
+    }
+
+    if (!kIsWeb) {
+      imageCache.evict(FileImage(File(finalPath)));
+      imageCache.clearLiveImages();
+    }
+
     await DatabaseHelper.instance.updateCard(
-      FedeltaCard(
-        id: card.id,
-        nome: card.nome,
-        codice: card.codice,
-        imagePath: img.path,
-      ),
+      card.copyWith(imagePath: finalPath),
     );
     await _loadCards();
+  }
+
+  Future<void> _ritagliaCardEsistente(FedeltaCard card) async {
+    if (kIsWeb) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Su Web il ritaglio locale non è supportato: esegui su Windows/Android.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (card.imagePath == null || card.imagePath!.trim().isEmpty) {
+      _mostraOpzioniImmagine(card);
+      return;
+    }
+
+    final file = await _risolviFileImmagine(card.imagePath!);
+    if (file == null || !await file.exists()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Immagine non trovata sul disco. Scegline una nuova.'),
+          ),
+        );
+      }
+      _mostraOpzioniImmagine(card);
+      return;
+    }
+
+    if (!mounted) return;
+    final croppedPath = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => CardCropDialog(imageFile: file),
+      ),
+    );
+    if (croppedPath == null || croppedPath.isEmpty) return;
+
+    imageCache.evict(FileImage(File(croppedPath)));
+    imageCache.clearLiveImages();
+
+    if (card.id != null) {
+      await DatabaseHelper.instance.updateCard(
+        card.copyWith(imagePath: croppedPath),
+      );
+      await _loadCards();
+    }
   }
 
   void _mostraOpzioniImmagine(FedeltaCard card) {
@@ -96,10 +259,19 @@ class _CardsScreenState extends State<CardsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (!kIsWeb && card.imagePath != null && card.imagePath!.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.crop, color: kAppPrimary),
+                title: const Text('Ritaglia immagine attuale'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _ritagliaCardEsistente(card);
+                },
+              ),
             if (!kIsWeb)
               ListTile(
                 leading: const Icon(Icons.camera_alt, color: kAppPrimary),
-                title: const Text('Scatta foto'),
+                title: const Text('Scatta foto e ritaglia'),
                 onTap: () {
                   Navigator.pop(ctx);
                   _cambiaImmagineCarta(card, ImageSource.camera);
@@ -107,7 +279,7 @@ class _CardsScreenState extends State<CardsScreen> {
               ),
             ListTile(
               leading: const Icon(Icons.photo_library, color: kAppPrimary),
-              title: const Text('Scegli da galleria'),
+              title: const Text('Scegli da galleria e ritaglia'),
               onTap: () {
                 Navigator.pop(ctx);
                 _cambiaImmagineCarta(card, ImageSource.gallery);
@@ -123,6 +295,7 @@ class _CardsScreenState extends State<CardsScreen> {
     if (kIsWeb) {
       return Image.network(
         path,
+        key: ValueKey(path),
         width: width,
         height: height,
         fit: fit,
@@ -132,6 +305,7 @@ class _CardsScreenState extends State<CardsScreen> {
     }
     return Image.file(
       File(path),
+      key: ValueKey(path),
       width: width,
       height: height,
       fit: fit,
@@ -168,19 +342,11 @@ class _CardsScreenState extends State<CardsScreen> {
             title: Text(card.nome),
             actions: [
               IconButton(
-                icon: const Icon(Icons.edit),
-                tooltip: 'Modifica carta',
+                icon: const Icon(Icons.crop),
+                tooltip: 'Ritaglia card',
                 onPressed: () {
                   Navigator.pop(ctx);
-                  _modificaCartaDialog(card);
-                },
-              ),
-              IconButton(
-                icon: const Icon(Icons.image),
-                tooltip: 'Cambia immagine',
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  _mostraOpzioniImmagine(card);
+                  _ritagliaCardEsistente(card);
                 },
               ),
             ],
@@ -229,55 +395,11 @@ class _CardsScreenState extends State<CardsScreen> {
     );
   }
 
-  Future<void> _modificaCartaDialog(FedeltaCard card) async {
-    final nomeCtrl = TextEditingController(text: card.nome);
-    final codiceCtrl = TextEditingController(text: card.codice);
-
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Modifica Carta Fedeltà'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nomeCtrl,
-              decoration: const InputDecoration(labelText: 'Nome carta / negozio'),
-            ),
-            TextField(
-              controller: codiceCtrl,
-              decoration: const InputDecoration(labelText: 'Numero / codice'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          ElevatedButton(
-            onPressed: () async {
-              if (nomeCtrl.text.trim().isEmpty || card.id == null) return;
-              await DatabaseHelper.instance.updateCard(
-                FedeltaCard(
-                  id: card.id,
-                  nome: nomeCtrl.text.trim(),
-                  codice: codiceCtrl.text.trim(),
-                  imagePath: card.imagePath,
-                ),
-              );
-              if (ctx.mounted) Navigator.pop(ctx);
-              await _loadCards();
-            },
-            child: const Text('Salva'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Card')),
+      appBar: const OneAppTopHeader(subtitle: 'Card'),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _aggiungiCartaDialog,
         icon: const Icon(Icons.add),
@@ -287,44 +409,46 @@ class _CardsScreenState extends State<CardsScreen> {
           ? const Center(child: CircularProgressIndicator(color: kAppPrimary))
           : _cards.isEmpty
               ? const Center(child: Text('Nessuna carta salvata'))
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
+              : ReorderableListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
                   itemCount: _cards.length,
+                  onReorder: _onReorderCards,
                   itemBuilder: (ctx, i) {
                     final card = _cards[i];
                     return Card(
+                      key: ValueKey('card_${card.id ?? i}'),
                       color: Colors.white,
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
                         onTap: () => _visualizzaCartaNitida(card),
-                        leading: _buildCardPreview(card),
+                        leading: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ReorderableDragStartListener(
+                              index: i,
+                              child: const Padding(
+                                padding: EdgeInsets.only(right: 8),
+                                child: Icon(Icons.drag_handle, color: Colors.black54),
+                              ),
+                            ),
+                            _buildCardPreview(card),
+                          ],
+                        ),
                         title: Text(card.nome, style: const TextStyle(fontWeight: FontWeight.bold)),
                         subtitle: Text(card.codice.isEmpty ? 'Nessun codice' : card.codice),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: const Icon(Icons.visibility, color: kAppPrimary),
-                              tooltip: 'Visualizza immagine nitida',
-                              onPressed: () => _visualizzaCartaNitida(card),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.edit, color: kAppPrimary),
-                              tooltip: 'Modifica carta',
-                              onPressed: () => _modificaCartaDialog(card),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.image, color: kAppPrimary),
-                              tooltip: 'Cambia immagine',
-                              onPressed: () => _mostraOpzioniImmagine(card),
+                              icon: const Icon(Icons.crop, color: kAppPrimary),
+                              tooltip: 'Ritaglia card',
+                              onPressed: () => _ritagliaCardEsistente(card),
                             ),
                             if (card.id != null)
                               IconButton(
                                 icon: const Icon(Icons.delete_outline, color: kAppDanger),
-                                onPressed: () async {
-                                  await DatabaseHelper.instance.deleteCard(card.id!);
-                                  await _loadCards();
-                                },
+                                tooltip: 'Elimina card',
+                                onPressed: () => _confermaEliminaCard(card),
                               ),
                           ],
                         ),

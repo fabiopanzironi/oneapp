@@ -7,6 +7,7 @@ import '../models/scadenza.dart';
 import '../services/alarm_service.dart';
 import '../services/category_service.dart';
 import '../services/database_helper.dart';
+import '../widgets/oneapp_top_header.dart';
 import 'modifica_scadenza_screen.dart';
 import 'nuova_scadenza_screen.dart';
 
@@ -112,12 +113,93 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _eliminaCategoriaChip(String cat) async {
-    final msg = await CategoryService.instance.deleteCategoryIfUnused(cat);
+    final count = await CategoryService.instance.countAssociatedActivities(cat);
+    if (count > 0) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Eliminazione non consentita'),
+          content: Text(
+            'La categoria "$cat" ha $count attività associate e non può essere eliminata.',
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Conferma eliminazione'),
+        content: Text('Vuoi davvero eliminare la categoria "$cat"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annulla'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kAppDanger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Elimina'),
+          ),
+        ],
+      ),
+    );
+    if (conferma != true) return;
+
+    final deleted = await CategoryService.instance.deleteCategory(cat);
     await _loadData();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg)),
+      SnackBar(
+        content: Text(
+          deleted
+              ? 'Categoria "$cat" eliminata.'
+              : 'Impossibile eliminare "$cat": ha attività associate.',
+        ),
+      ),
     );
+  }
+
+  Future<void> _eliminaAttivitaConConferma(Scadenza s) async {
+    if (s.id == null) return;
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Conferma eliminazione'),
+        content: Text('Vuoi davvero eliminare l\'attività "${s.titolo}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annulla'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kAppDanger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Elimina'),
+          ),
+        ],
+      ),
+    );
+    if (conferma != true) return;
+
+    await DatabaseHelper.instance.deleteScadenza(s.id!);
+    await AlarmService.instance.cancelAlarmForScadenza(s.id!);
+    await _loadData();
   }
 
   Future<void> _modificaScadenza(Scadenza s) async {
@@ -136,70 +218,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await _loadData();
   }
 
-  Future<void> _gestisciSerie(Scadenza s) async {
-    if (s.serieId == null) return;
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit, color: kAppPrimary),
-              title: const Text('Modifica descrizione e dettagli'),
-              subtitle: const Text('Cambia descrizione/titolo, importo, data, sveglia o stato'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                await _modificaScadenza(s);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.notifications_off, color: kAppPrimary),
-              title: const Text('Disattiva tutte le scadenze non ancora scadute della serie'),
-              subtitle: const Text('Spegne anche la sveglia sulle occorrenze future'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final n = await DatabaseHelper.instance
-                    .disattivaSerieNonScadute(s.serieId!, attiva: false);
-                await AlarmService.instance.syncAllAlarmsFromDb();
-                await _loadData();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Disattivate $n scadenze non ancora scadute della serie.')),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_sweep, color: kAppDanger),
-              title: const Text('Elimina tutte le scadenze non ancora scadute della serie'),
-              subtitle: const Text('Mantiene solo le scadenze già passate'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                final n = await DatabaseHelper.instance.eliminaSerieNonScadute(s.serieId!);
-                await AlarmService.instance.syncAllAlarmsFromDb();
-                await _loadData();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Eliminate $n scadenze non ancora scadute della serie.')),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  String _testoImportoChiaro(Scadenza s) {
+    final raw = s.importoFormattato.trim();
+    if (raw.isEmpty || raw.toLowerCase().contains('da definire')) {
+      return 'Importo non indicato';
+    }
+    return raw;
   }
 
   @override
   Widget build(BuildContext context) {
     final aperteAttive = _scadenze.where((s) => !s.eseguita && s.attiva).toList();
-    final usciteAperte = aperteAttive
-        .where((s) => !s.isEntrata)
-        .fold<double>(0.0, (sum, item) => sum + item.importoCalcolo);
-    final entrateAperte = aperteAttive
-        .where((s) => s.isEntrata)
-        .fold<double>(0.0, (sum, item) => sum + item.importoCalcolo);
     final now = DateTime.now();
     final inAllerta = aperteAttive
         .where((s) => s.dataScadenza.difference(now).inDays <= 7)
@@ -213,14 +242,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text('OneApp'),
+      appBar: OneAppTopHeader(
         actions: [
-          IconButton(
-            icon: const Icon(Icons.create_new_folder_outlined),
-            tooltip: 'Nuova Categoria',
-            onPressed: _aggiungiCategoria,
-          ),
           IconButton(
             icon: const Icon(Icons.folder_open),
             tooltip: 'Gestisci Categorie',
@@ -228,7 +251,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.sync),
-            tooltip: 'Sincronizzazione LAN',
+            tooltip: 'Sincronizzazione / Invio DB',
             onPressed: widget.onOpenSync,
           ),
         ],
@@ -238,64 +261,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              _loading
-                  ? 'Caricamento scadenze...'
-                  : 'Categorie: ${_categorie.length} • Scadenze: ${_scadenze.length} • Aperte: ${aperteAttive.length}',
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _summaryCard(
-                    'Uscite Aperte',
-                    '€${usciteAperte.toStringAsFixed(2)}',
-                    const Color(0xFFFFEBEE),
-                    const Color(0xFFC62828),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _summaryCard(
-                    'Entrate Aperte',
-                    '€${entrateAperte.toStringAsFixed(2)}',
-                    const Color(0xFFE8F5E9),
-                    const Color(0xFF2E7D32),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
             _summaryCard(
-              'In Allerta (entro 7 giorni)',
+              'In allerta (entro 7 giorni)',
               '$inAllerta',
               const Color(0xFFE3F2FD),
               kAppPrimary,
+              extraInfo: _loading
+                  ? 'Caricamento...'
+                  : 'Categorie: ${_categorie.length} • Attività: ${_scadenze.length} • Aperte: ${aperteAttive.length}',
             ),
             const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Categorie', style: TextStyle(fontWeight: FontWeight.bold)),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _gestisciCategorie,
-                      icon: const Icon(Icons.delete_outline, size: 18),
-                      label: const Text('Elimina'),
-                    ),
-                    TextButton.icon(
-                      onPressed: _aggiungiCategoria,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Nuova'),
-                    ),
-                  ],
+                const Text('Categorie', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                TextButton.icon(
+                  onPressed: _aggiungiCategoria,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Nuova'),
                 ),
               ],
             ),
@@ -314,8 +297,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   return InputChip(
                     label: Text(cat),
                     selected: selected,
-                    selectedColor: kAppPrimary,
-                    backgroundColor: Colors.grey.shade100,
+                    selectedColor: const Color(0xFF37474F),
+                    backgroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: Colors.grey.shade300),
+                    ),
                     labelStyle: TextStyle(
                       color: selected ? Colors.white : Colors.black87,
                       fontWeight: FontWeight.w600,
@@ -341,7 +328,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const Icon(Icons.inbox_outlined, size: 48, color: kAppPrimary),
                     const SizedBox(height: 12),
                     const Text(
-                      'Nessuna scadenza presente',
+                      'Nessuna attività presente',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -361,6 +348,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               )
             else
               ...filtrate.map((s) => _scadenzaTile(s)),
+            const SizedBox(height: 80),
           ],
         ),
       ),
@@ -385,137 +373,148 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _summaryCard(String title, String value, Color bg, Color accent) {
+  Widget _summaryCard(
+    String title,
+    String value,
+    Color bg,
+    Color accent, {
+    String? extraInfo,
+  }) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accent.withOpacity(0.25)),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text(value, style: TextStyle(color: accent, fontSize: 20, fontWeight: FontWeight.bold)),
+          Text(title, style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(value, style: TextStyle(color: accent, fontSize: 24, fontWeight: FontWeight.bold)),
+          if (extraInfo != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              extraInfo,
+              style: TextStyle(color: accent.withOpacity(0.85), fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ],
         ],
       ),
     );
   }
 
   Widget _leadingScadenza(Scadenza s) {
-    final bgColor = _coloreIconaScadenza(s);
+    final tint = _coloreIconaScadenza(s);
     final fallbackIcon = Icon(
       ((s.svegliaAttiva || s.svegliaAnticipoAttiva) && s.attiva)
           ? Icons.alarm
-          : (s.isEntrata ? Icons.arrow_downward : Icons.receipt_long),
-      color: Colors.white,
-      size: 20,
+          : (s.isEntrata ? Icons.arrow_downward : Icons.credit_card),
+      color: tint,
+      size: 40,
     );
 
     final path = s.imagePath;
     if (path == null || path.trim().isEmpty) {
-      return CircleAvatar(
-        backgroundColor: bgColor,
-        child: fallbackIcon,
-      );
+      return SizedBox(width: 48, height: 48, child: Center(child: fallbackIcon));
     }
 
     final isAsset = _isAssetPath(path);
     Widget imgWidget;
     if (isAsset) {
-      imgWidget = Padding(
-        padding: const EdgeInsets.all(5),
-        child: Image.asset(
-          _normalizePath(path),
-          fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
-        ),
+      imgWidget = Image.asset(
+        _normalizePath(path),
+        width: 48,
+        height: 48,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
       );
     } else if (kIsWeb) {
       imgWidget = Image.network(
         path,
-        width: 40,
-        height: 40,
-        fit: BoxFit.cover,
+        width: 48,
+        height: 48,
+        fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
       );
     } else {
       imgWidget = Image.file(
         File(path),
-        width: 40,
-        height: 40,
-        fit: BoxFit.cover,
+        width: 48,
+        height: 48,
+        fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
       );
     }
 
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: isAsset ? Colors.grey.shade100 : bgColor,
-        border: Border.all(color: bgColor, width: 2),
-      ),
-      child: ClipOval(child: imgWidget),
-    );
+    return SizedBox(width: 48, height: 48, child: Center(child: imgWidget));
   }
 
   Widget _scadenzaTile(Scadenza s) {
     final df = DateFormat('dd/MM/yyyy');
-    final statoTag = !s.attiva ? ' • DISATTIVATA' : '';
-    final svegliaInfo = ((s.svegliaAttiva || s.svegliaAnticipoAttiva) && s.attiva)
-        ? ' • Sveglia ${s.oraSveglia}'
-        : '';
+    final statoTag = !s.attiva ? ' • Disattivata' : '';
+    final importoTesto = _testoImportoChiaro(s);
     return Card(
       color: Colors.white,
-      elevation: 1,
-      margin: const EdgeInsets.only(bottom: 10),
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         side: BorderSide(color: Colors.grey.shade200),
       ),
-      child: ListTile(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
         onTap: () => _modificaScadenza(s),
-        onLongPress: s.serieId != null ? () => _gestisciSerie(s) : null,
-        leading: _leadingScadenza(s),
-        title: Text(
-          s.titolo,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            decoration: (s.eseguita || !s.attiva) ? TextDecoration.lineThrough : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              _leadingScadenza(s),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.titolo,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        decoration: (s.eseguita || !s.attiva) ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${s.categoria} • Scade ${df.format(s.dataScadenza)}',
+                      style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$importoTesto • ${s.periodicita}$statoTag',
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    ),
+                  ],
+                ),
+              ),
+              if (s.id != null)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: kAppDanger),
+                  tooltip: 'Elimina attività',
+                  onPressed: () => _eliminaAttivitaConConferma(s),
+                ),
+              const SizedBox(width: 4),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: s.eseguita ? Colors.grey.shade300 : _bluNonScaduta,
+                  foregroundColor: s.eseguita ? Colors.black87 : Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => _toggleEseguito(s),
+                child: Text(s.eseguita ? 'Riapri' : 'Esegui'),
+              ),
+            ],
           ),
-        ),
-        subtitle: Text(
-          '${s.categoria} • Scade: ${df.format(s.dataScadenza)} (${s.periodicita})$svegliaInfo • ${s.importoFormattato}$statoTag',
-          style: const TextStyle(fontSize: 12),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.edit_outlined, color: kAppPrimary),
-              tooltip: 'Modifica descrizione e dettagli',
-              onPressed: () => _modificaScadenza(s),
-            ),
-            if (s.serieId != null)
-              IconButton(
-                icon: const Icon(Icons.more_vert, color: kAppPrimary),
-                tooltip: 'Gestisci serie',
-                onPressed: () => _gestisciSerie(s),
-              ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: s.eseguita ? Colors.grey.shade300 : kAppPrimary,
-                foregroundColor: s.eseguita ? Colors.black87 : Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-              ),
-              onPressed: () => _toggleEseguito(s),
-              child: Text(s.eseguita ? 'Riapri' : 'Esegui'),
-            ),
-          ],
         ),
       ),
     );

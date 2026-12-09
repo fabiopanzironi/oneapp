@@ -15,6 +15,7 @@ class Scadenza {
   final String? serieId;
   final bool synced;
   final String? imagePath;
+  final String? allegatoPath;
 
   Scadenza({
     this.id,
@@ -33,12 +34,13 @@ class Scadenza {
     this.serieId,
     this.synced = false,
     this.imagePath,
+    this.allegatoPath,
   });
 
   double get importoCalcolo => importo ?? 0.0;
 
   String get importoFormattato =>
-      importo != null ? '€${importo!.toStringAsFixed(2)}' : 'Da definire';
+      importo != null ? '€${importo!.toStringAsFixed(2)}' : 'Importo non indicato';
 
   Scadenza copyWith({
     int? id,
@@ -59,6 +61,8 @@ class Scadenza {
     bool? synced,
     String? imagePath,
     bool clearImage = false,
+    String? allegatoPath,
+    bool clearAllegato = false,
   }) {
     return Scadenza(
       id: id ?? this.id,
@@ -77,6 +81,7 @@ class Scadenza {
       serieId: serieId ?? this.serieId,
       synced: synced ?? this.synced,
       imagePath: clearImage ? null : (imagePath ?? this.imagePath),
+      allegatoPath: clearAllegato ? null : (allegatoPath ?? this.allegatoPath),
     );
   }
 
@@ -98,6 +103,7 @@ class Scadenza {
       'serie_id': serieId,
       'synced': synced ? 1 : 0,
       'image_path': imagePath,
+      'allegato_path': allegatoPath,
     };
   }
 
@@ -119,6 +125,7 @@ class Scadenza {
       serieId: map['serie_id'] as String?,
       synced: (map['synced'] ?? 0) == 1,
       imagePath: map['image_path'] as String?,
+      allegatoPath: map['allegato_path'] as String?,
     );
   }
 }

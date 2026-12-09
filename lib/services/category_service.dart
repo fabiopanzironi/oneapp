@@ -1,5 +1,3 @@
-import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database_helper.dart';
@@ -8,79 +6,74 @@ class CategoryService {
   CategoryService._();
   static final CategoryService instance = CategoryService._();
 
-  static const _prefsKey = 'oneapp_categories_v1';
-  List<String> _memCategories = [];
-  bool _useMemoryFallback = false;
+  static const String _prefsKey = 'oneapp_custom_categories_v1';
+
+  static const List<String> _defaultCategories = [
+    'Bollette',
+    'Casa',
+    'Abbonamenti',
+    'Auto e Moto',
+    'Salute',
+    'Lavoro',
+    'Fisco',
+    'Altro',
+  ];
 
   Future<List<String>> getCategories() async {
-    if (_useMemoryFallback) {
-      return List<String>.from(_memCategories);
-    }
-    try {
-      final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 4));
-      final raw = prefs.getString(_prefsKey);
-      if (raw == null || raw.isEmpty) {
-        _memCategories = [];
-        return [];
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_prefsKey);
+    final dbCats = await DatabaseHelper.instance.getCategorieDb();
+
+    final Set<String> combined = {};
+    if (saved == null) {
+      combined.addAll(_defaultCategories);
+    } else {
+      for (final item in saved) {
+        final clean = item.trim();
+        if (clean.isNotEmpty) combined.add(clean);
       }
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return List<String>.from(_memCategories);
-      final list = decoded
-          .map((e) => e.toString().trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      _memCategories = List<String>.from(list);
-      return list;
-    } catch (_) {
-      _useMemoryFallback = true;
-      return List<String>.from(_memCategories);
     }
+    combined.addAll(dbCats);
+
+    final list = combined.toList();
+    if (saved == null) {
+      await prefs.setStringList(_prefsKey, list);
+    }
+    return list;
   }
 
-  Future<bool> addCategory(String name) async {
-    final clean = name.trim();
-    if (clean.isEmpty) return false;
+  Future<bool> addCategory(String rawName) async {
+    final name = rawName.trim();
+    if (name.isEmpty) return false;
     final current = await getCategories();
-    final exists = current.any((c) => c.toLowerCase() == clean.toLowerCase());
-    if (exists) return true;
-    current.add(clean);
-    _memCategories = List<String>.from(current);
-    if (_useMemoryFallback) return true;
-    try {
-      final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 4));
-      await prefs.setString(_prefsKey, jsonEncode(current));
-    } catch (_) {
-      _useMemoryFallback = true;
+    final exists = current.any((c) => c.toLowerCase() == name.toLowerCase());
+    if (!exists) {
+      current.add(name);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefsKey, current);
     }
+    await DatabaseHelper.instance.insertCategoriaDb(name);
     return true;
   }
 
-  Future<int> countLinkedActivities(String categoryName) async {
-    final clean = categoryName.trim().toLowerCase();
-    if (clean.isEmpty) return 0;
-    final scadenze = await DatabaseHelper.instance.getAllScadenze();
-    return scadenze.where((s) => s.categoria.trim().toLowerCase() == clean).length;
+  Future<int> countAssociatedActivities(String categoryName) async {
+    return DatabaseHelper.instance.countAttivitaByCategoria(categoryName);
   }
 
-  Future<String> deleteCategoryIfUnused(String name) async {
-    final clean = name.trim();
-    if (clean.isEmpty) return 'Nome categoria non valido.';
-    final linked = await countLinkedActivities(clean);
-    if (linked > 0) {
-      return 'Impossibile eliminare "$clean": ci sono $linked attività/scadenze collegate.';
+  Future<bool> deleteCategory(String categoryName) async {
+    final clean = categoryName.trim();
+    if (clean.isEmpty) return false;
+    final count = await countAssociatedActivities(clean);
+    if (count > 0) {
+      return false;
     }
+
     final current = await getCategories();
     current.removeWhere((c) => c.toLowerCase() == clean.toLowerCase());
-    _memCategories = List<String>.from(current);
-    if (!_useMemoryFallback) {
-      try {
-        final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 4));
-        await prefs.setString(_prefsKey, jsonEncode(current));
-      } catch (_) {
-        _useMemoryFallback = true;
-      }
-    }
-    return 'Categoria "$clean" eliminata.';
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_prefsKey, current);
+    await DatabaseHelper.instance.deleteCategoriaIfUnused(clean);
+    return true;
   }
 
   Future<void> showAddCategoryDialog(
@@ -95,9 +88,10 @@ class CategoryService {
         content: TextField(
           controller: ctrl,
           autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
-            labelText: 'Nome / descrizione categoria',
-            hintText: 'Es. Luce, Affitto, Auto...',
+            labelText: 'Nome categoria',
+            hintText: 'Es. Palestra, Assicurazione, Scuola...',
             border: OutlineInputBorder(),
           ),
           onSubmitted: (val) {
@@ -113,16 +107,16 @@ class CategoryService {
           ),
           ElevatedButton(
             onPressed: () {
-              final t = ctrl.text.trim();
-              if (t.isNotEmpty) {
-                Navigator.of(ctx).pop(t);
+              if (ctrl.text.trim().isNotEmpty) {
+                Navigator.of(ctx).pop(ctrl.text.trim());
               }
             },
-            child: const Text('Aggiungi'),
+            child: const Text('Salva'),
           ),
         ],
       ),
     );
+
     if (created != null && created.isNotEmpty) {
       await addCategory(created);
       if (onCreated != null) {
@@ -135,98 +129,135 @@ class CategoryService {
     BuildContext context, {
     VoidCallback? onChanged,
   }) async {
-    final cats = await getCategories();
-    final counts = <String, int>{};
-    for (final c in cats) {
-      counts[c] = await countLinkedActivities(c);
-    }
-    if (!context.mounted) return;
-
     await showDialog<void>(
       context: context,
-      builder: (ctx) {
-        var localCats = List<String>.from(cats);
-        var localCounts = Map<String, int>.from(counts);
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return FutureBuilder<List<String>>(
+            future: getCategories(),
+            builder: (context, snapshot) {
+              final cats = snapshot.data ?? [];
+              return AlertDialog(
+                title: const Text('Gestisci Categorie'),
+                content: SizedBox(
+                  width: 380,
+                  height: 320,
+                  child: cats.isEmpty
+                      ? const Center(child: Text('Nessuna categoria presente'))
+                      : ListView.separated(
+                          itemCount: cats.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final catName = cats[idx];
+                            return FutureBuilder<int>(
+                              future: countAssociatedActivities(catName),
+                              builder: (context, countSnap) {
+                                final count = countSnap.data ?? 0;
+                                return ListTile(
+                                  title: Text(catName),
+                                  subtitle: Text(
+                                    count == 0
+                                        ? 'Nessuna attività associata'
+                                        : '$count attività associate',
+                                  ),
+                                  trailing: IconButton(
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      color: count > 0 ? Colors.grey : Colors.red,
+                                    ),
+                                    onPressed: () async {
+                                      if (count > 0) {
+                                        if (!ctx.mounted) return;
+                                        await showDialog<void>(
+                                          context: ctx,
+                                          builder: (errCtx) => AlertDialog(
+                                            title: const Text('Eliminazione non consentita'),
+                                            content: Text(
+                                              'La categoria "$catName" ha $count attività associate e non può essere eliminata. Riassegna o rimuovi prima quelle attività.',
+                                            ),
+                                            actions: [
+                                              ElevatedButton(
+                                                onPressed: () => Navigator.of(errCtx).pop(),
+                                                child: const Text('OK'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                        return;
+                                      }
 
-        return StatefulBuilder(
-          builder: (stCtx, setDlgState) {
-            Future<void> refreshInside() async {
-              final nextCats = await getCategories();
-              final nextCounts = <String, int>{};
-              for (final c in nextCats) {
-                nextCounts[c] = await countLinkedActivities(c);
-              }
-              setDlgState(() {
-                localCats = nextCats;
-                localCounts = nextCounts;
-              });
-              if (onChanged != null) onChanged();
-            }
+                                      if (!ctx.mounted) return;
+                                      final conferma = await showDialog<bool>(
+                                        context: ctx,
+                                        builder: (confCtx) => AlertDialog(
+                                          title: const Text('Conferma eliminazione'),
+                                          content: Text(
+                                            'Vuoi davvero eliminare la categoria "$catName"?',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.of(confCtx).pop(false),
+                                              child: const Text('Annulla'),
+                                            ),
+                                            ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: Colors.red,
+                                                foregroundColor: Colors.white,
+                                              ),
+                                              onPressed: () => Navigator.of(confCtx).pop(true),
+                                              child: const Text('Elimina'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
 
-            return AlertDialog(
-              title: const Text('Gestisci Categorie'),
-              content: SizedBox(
-                width: double.maxFinite,
-                child: localCats.isEmpty
-                    ? const Text('Nessuna categoria presente. Creane una per iniziare.')
-                    : ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: localCats.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (_, idx) {
-                          final cat = localCats[idx];
-                          final used = localCounts[cat] ?? 0;
-                          final canDelete = used == 0;
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(cat, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            subtitle: Text(
-                              used == 0
-                                  ? 'Nessuna attività collegata (eliminabile)'
-                                  : '$used attività/scadenze collegate',
-                            ),
-                            trailing: IconButton(
-                              icon: Icon(
-                                Icons.delete_outline,
-                                color: canDelete ? Colors.red : Colors.grey,
-                              ),
-                              tooltip: canDelete
-                                  ? 'Elimina categoria'
-                                  : 'Non eliminabile: ci sono attività collegate',
-                              onPressed: () async {
-                                final msg = await deleteCategoryIfUnused(cat);
-                                await refreshInside();
-                                if (ctx.mounted) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    SnackBar(content: Text(msg)),
-                                  );
-                                }
+                                      if (conferma == true) {
+                                        final ok = await deleteCategory(catName);
+                                        if (!ok && ctx.mounted) {
+                                          ScaffoldMessenger.of(ctx).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Impossibile eliminare "$catName": ha attività associate.',
+                                              ),
+                                            ),
+                                          );
+                                        } else {
+                                          if (onChanged != null) onChanged();
+                                          setDialogState(() {});
+                                        }
+                                      }
+                                    },
+                                  ),
+                                );
                               },
-                            ),
-                          );
+                            );
+                          },
+                        ),
+                ),
+                actions: [
+                  TextButton.icon(
+                    onPressed: () async {
+                      await showAddCategoryDialog(
+                        ctx,
+                        onCreated: (_) {
+                          if (onChanged != null) onChanged();
+                          setDialogState(() {});
                         },
-                      ),
-              ),
-              actions: [
-                TextButton.icon(
-                  onPressed: () async {
-                    await showAddCategoryDialog(
-                      ctx,
-                      onCreated: (_) async => refreshInside(),
-                    );
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Nuova'),
-                ),
-                ElevatedButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Chiudi'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+                      );
+                    },
+                    icon: const Icon(Icons.add),
+                    label: const Text('Nuova'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Chiudi'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }

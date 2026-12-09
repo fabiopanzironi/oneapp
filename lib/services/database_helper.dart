@@ -1,9 +1,9 @@
-import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/fedelta_card.dart';
 import '../models/scadenza.dart';
 
@@ -11,348 +11,367 @@ class DatabaseHelper {
   DatabaseHelper._();
   static final DatabaseHelper instance = DatabaseHelper._();
 
-  static const _prefsTimeout = Duration(seconds: 4);
-  static const _webScadenzeKey = 'oneapp_web_scadenze_v1';
-  static const _webCardsKey = 'oneapp_web_cards_v1';
-  static const _webNextScadenzaIdKey = 'oneapp_web_next_scadenza_id_v1';
-  static const _webNextCardIdKey = 'oneapp_web_next_card_id_v1';
+  static const String _dbName = 'oneapp_scadenze.db';
+  static const int _dbVersion = 6;
 
   Database? _db;
-  List<Scadenza> _memScadenze = [];
-  List<FedeltaCard> _memCards = [];
-  int _memNextScadenzaId = 1;
-  int _memNextCardId = 1;
-  bool _useMemoryFallback = false;
 
   Future<Database> get database async {
-    _db ??= await _initDb();
+    if (_db != null && _db!.isOpen) return _db!;
+    _db = await _initDb();
     return _db!;
   }
 
   Future<Database> _initDb() async {
-    final dir = await getApplicationDocumentsDirectory();
-    final path = p.join(dir.path, 'oneapp.db');
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    }
+
+    final dbPath = kIsWeb
+        ? _dbName
+        : p.join((await getApplicationDocumentsDirectory()).path, _dbName);
+
     return openDatabase(
-      path,
-      version: 3,
-      onCreate: _onCreate,
-      onUpgrade: _onUpgrade,
+      dbPath,
+      version: _dbVersion,
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE scadenze (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titolo TEXT NOT NULL,
+            categoria TEXT NOT NULL,
+            importo REAL,
+            isEntrata INTEGER NOT NULL DEFAULT 0,
+            periodicita TEXT NOT NULL,
+            dataScadenza TEXT NOT NULL,
+            svegliaAnticipoAttiva INTEGER NOT NULL DEFAULT 1,
+            minutiAnticipoSveglia INTEGER NOT NULL DEFAULT 1440,
+            svegliaAttiva INTEGER NOT NULL DEFAULT 1,
+            oraSveglia TEXT NOT NULL,
+            eseguita INTEGER NOT NULL DEFAULT 0,
+            attiva INTEGER NOT NULL DEFAULT 1,
+            serieId TEXT,
+            synced INTEGER NOT NULL DEFAULT 0,
+            imagePath TEXT,
+            allegatoPath TEXT
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE cards (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nome TEXT NOT NULL,
+            codice TEXT NOT NULL DEFAULT '',
+            imagePath TEXT,
+            sortOrder INTEGER NOT NULL DEFAULT 0
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE categorie (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nome TEXT NOT NULL UNIQUE
+          )
+        ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _addColumnIfMissing(db, 'scadenze', 'imagePath', 'TEXT');
+          await _addColumnIfMissing(db, 'scadenze', 'allegatoPath', 'TEXT');
+        }
+        if (oldVersion < 3) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS cards (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              nome TEXT NOT NULL,
+              codice TEXT NOT NULL DEFAULT '',
+              imagePath TEXT,
+              sortOrder INTEGER NOT NULL DEFAULT 0
+            )
+          ''');
+        }
+        if (oldVersion < 4) {
+          await _addColumnIfMissing(db, 'cards', 'sortOrder', 'INTEGER NOT NULL DEFAULT 0');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS categorie (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              nome TEXT NOT NULL UNIQUE
+            )
+          ''');
+        }
+        if (oldVersion < 5) {
+          await _addColumnIfMissing(db, 'cards', 'sortOrder', 'INTEGER NOT NULL DEFAULT 0');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS categorie (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              nome TEXT NOT NULL UNIQUE
+            )
+          ''');
+        }
+        if (oldVersion < 6) {
+          await _addColumnIfMissing(db, 'scadenze', 'is_entrata', 'INTEGER NOT NULL DEFAULT 0');
+          await _addColumnIfMissing(db, 'scadenze', 'data_scadenza', 'TEXT');
+          await _addColumnIfMissing(db, 'scadenze', 'sveglia_anticipo_attiva', 'INTEGER NOT NULL DEFAULT 1');
+          await _addColumnIfMissing(db, 'scadenze', 'minuti_anticipo_sveglia', 'INTEGER NOT NULL DEFAULT 1440');
+          await _addColumnIfMissing(db, 'scadenze', 'sveglia_attiva', 'INTEGER NOT NULL DEFAULT 1');
+          await _addColumnIfMissing(db, 'scadenze', 'ora_sveglia', "TEXT NOT NULL DEFAULT '09:00'");
+          await _addColumnIfMissing(db, 'scadenze', 'serie_id', 'TEXT');
+          await _addColumnIfMissing(db, 'scadenze', 'image_path', 'TEXT');
+          await _addColumnIfMissing(db, 'scadenze', 'allegato_path', 'TEXT');
+        }
+      },
     );
   }
 
-  Future<void> _onCreate(Database db, int version) async {
-    await db.execute('''
-      CREATE TABLE scadenze (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        titolo TEXT NOT NULL,
-        categoria TEXT NOT NULL,
-        importo REAL,
-        is_entrata INTEGER NOT NULL DEFAULT 0,
-        periodicita TEXT NOT NULL,
-        data_scadenza TEXT NOT NULL,
-        sveglia_anticipo_attiva INTEGER NOT NULL DEFAULT 0,
-        minuti_anticipo_sveglia INTEGER NOT NULL DEFAULT 1440,
-        sveglia_attiva INTEGER NOT NULL DEFAULT 0,
-        ora_sveglia TEXT NOT NULL DEFAULT '09:00',
-        eseguita INTEGER NOT NULL DEFAULT 0,
-        attiva INTEGER NOT NULL DEFAULT 1,
-        serie_id TEXT,
-        synced INTEGER NOT NULL DEFAULT 0,
-        image_path TEXT
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE carte_fedelta (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        nome TEXT NOT NULL,
-        codice TEXT NOT NULL,
-        image_path TEXT
-      )
-    ''');
-  }
-
-  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
-      await db.execute(
-        'ALTER TABLE scadenze ADD COLUMN sveglia_anticipo_attiva INTEGER NOT NULL DEFAULT 0',
-      );
-      await db.execute(
-        'ALTER TABLE scadenze ADD COLUMN minuti_anticipo_sveglia INTEGER NOT NULL DEFAULT 1440',
-      );
-    }
-    if (oldVersion < 3) {
-      await db.execute(
-        'ALTER TABLE scadenze ADD COLUMN image_path TEXT',
-      );
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String typeDef,
+  ) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = cols.any((c) => c['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $typeDef');
     }
   }
 
-  DateTime _startOfToday() {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day);
-  }
-
-  int _compareScadenze(Scadenza a, Scadenza b) {
-    final cmp = a.dataScadenza.compareTo(b.dataScadenza);
-    if (cmp != 0) return cmp;
-    return (a.id ?? 0).compareTo(b.id ?? 0);
-  }
-
-  Future<SharedPreferences?> _tryGetPrefs() async {
-    if (_useMemoryFallback) return null;
+  Future<void> resetDatabase() async {
     try {
-      return await SharedPreferences.getInstance().timeout(_prefsTimeout);
-    } catch (_) {
-      _useMemoryFallback = true;
-      return null;
-    }
-  }
+      if (_db != null && _db!.isOpen) {
+        await _db!.close();
+      }
+    } catch (_) {}
+    _db = null;
 
-  Future<int> _webNextId(String key) async {
-    final prefs = await _tryGetPrefs();
-    if (prefs == null) {
-      return key == _webNextScadenzaIdKey
-          ? _memNextScadenzaId++
-          : _memNextCardId++;
-    }
-    final current = prefs.getInt(key) ?? 1;
-    await prefs.setInt(key, current + 1);
-    return current;
-  }
+    if (kIsWeb) return;
 
-  Future<List<Scadenza>> _webGetScadenze() async {
-    final prefs = await _tryGetPrefs();
-    if (prefs != null) {
-      try {
-        final raw = prefs.getString(_webScadenzeKey);
-        if (raw != null && raw.isNotEmpty) {
-          final decoded = jsonDecode(raw);
-          if (decoded is List) {
-            _memScadenze = decoded
-                .whereType()
-                .map((e) => Scadenza.fromMap(Map<String, dynamic>.from(e)))
-                .toList();
-          }
-        }
-      } catch (_) {
-        _useMemoryFallback = true;
+    final docsDir = await getApplicationDocumentsDirectory();
+    final dbFile = File(p.join(docsDir.path, _dbName));
+    for (final suffix in ['', '-wal', '-shm', '-journal']) {
+      final target = File('${dbFile.path}$suffix');
+      if (await target.exists()) {
+        await target.delete();
       }
     }
-    return List<Scadenza>.from(_memScadenze)..sort(_compareScadenze);
+
+    // Prova anche a eliminare eventuale DB in cartella sqflite predefinita
+    try {
+      final sqfliteDir = await getDatabasesPath();
+      final altFile = File(p.join(sqfliteDir, _dbName));
+      for (final suffix in ['', '-wal', '-shm', '-journal']) {
+        final target = File('${altFile.path}$suffix');
+        if (await target.exists()) {
+          await target.delete();
+        }
+      }
+    } catch (_) {}
+
+    _db = await _initDb();
   }
 
-  Future<void> _webSaveScadenze(List<Scadenza> items) async {
-    _memScadenze = List<Scadenza>.from(items);
-    final prefs = await _tryGetPrefs();
-    if (prefs == null) return;
-    try {
-      await prefs.setString(
-        _webScadenzeKey,
-        jsonEncode(items.map((e) => e.toMap()).toList()),
-      );
-    } catch (_) {
-      _useMemoryFallback = true;
+  // --- SCADENZE / ATTIVITÀ ---
+
+  Future<void> _ensureScadenzeColumns(Database db) async {
+    await _addColumnIfMissing(db, 'scadenze', 'is_entrata', 'INTEGER NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'scadenze', 'data_scadenza', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'sveglia_anticipo_attiva', 'INTEGER NOT NULL DEFAULT 1');
+    await _addColumnIfMissing(db, 'scadenze', 'minuti_anticipo_sveglia', 'INTEGER NOT NULL DEFAULT 1440');
+    await _addColumnIfMissing(db, 'scadenze', 'sveglia_attiva', 'INTEGER NOT NULL DEFAULT 1');
+    await _addColumnIfMissing(db, 'scadenze', 'ora_sveglia', "TEXT NOT NULL DEFAULT '09:00'");
+    await _addColumnIfMissing(db, 'scadenze', 'serie_id', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'image_path', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'allegato_path', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'isEntrata', 'INTEGER NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'scadenze', 'dataScadenza', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'svegliaAnticipoAttiva', 'INTEGER NOT NULL DEFAULT 1');
+    await _addColumnIfMissing(db, 'scadenze', 'minutiAnticipoSveglia', 'INTEGER NOT NULL DEFAULT 1440');
+    await _addColumnIfMissing(db, 'scadenze', 'svegliaAttiva', 'INTEGER NOT NULL DEFAULT 1');
+    await _addColumnIfMissing(db, 'scadenze', 'oraSveglia', "TEXT NOT NULL DEFAULT '09:00'");
+    await _addColumnIfMissing(db, 'scadenze', 'serieId', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'imagePath', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'allegatoPath', 'TEXT');
+  }
+
+  Object? _fallbackNonNullValue(String colName, Scadenza s) {
+    final lower = colName.toLowerCase();
+    if (lower.contains('data')) {
+      return s.dataScadenza.toIso8601String();
     }
+    if (lower.contains('ora')) {
+      return s.oraSveglia.isNotEmpty ? s.oraSveglia : '09:00';
+    }
+    if (lower.contains('periodic')) {
+      return s.periodicita.isNotEmpty ? s.periodicita : 'Una tantum';
+    }
+    if (lower.contains('titol')) {
+      return s.titolo.isNotEmpty ? s.titolo : 'Attività';
+    }
+    if (lower.contains('categori')) {
+      return s.categoria.isNotEmpty ? s.categoria : 'Altro';
+    }
+    if (lower.contains('minuti')) {
+      return s.minutiAnticipoSveglia;
+    }
+    if (lower.contains('import')) {
+      return s.importo ?? 0.0;
+    }
+    if (lower.contains('entrata')) {
+      return s.isEntrata ? 1 : 0;
+    }
+    if (lower.contains('eseguita')) {
+      return s.eseguita ? 1 : 0;
+    }
+    if (lower.contains('attiva') || lower.contains('sveglia')) {
+      return 1;
+    }
+    if (lower.contains('synced')) {
+      return 0;
+    }
+    return '';
+  }
+
+  Future<Map<String, Object?>> _sanitizeScadenzaMap(Database db, Scadenza s) async {
+    await _ensureScadenzeColumns(db);
+    final colsInfo = await db.rawQuery('PRAGMA table_info(scadenze)');
+    final rawMap = s.toMap()..remove('id');
+    final sanitized = <String, Object?>{};
+
+    for (final col in colsInfo) {
+      final name = col['name']?.toString();
+      if (name == null || name.isEmpty || name == 'id') continue;
+      final notNull = (col['notnull'] as int? ?? 0) == 1;
+
+      if (rawMap.containsKey(name) && rawMap[name] != null) {
+        sanitized[name] = rawMap[name];
+      } else if (notNull) {
+        sanitized[name] = _fallbackNonNullValue(name, s);
+      } else if (rawMap.containsKey(name)) {
+        sanitized[name] = rawMap[name];
+      }
+    }
+    return sanitized;
   }
 
   Future<int> insertScadenza(Scadenza s) async {
-    if (kIsWeb) {
-      final id = await _webNextId(_webNextScadenzaIdKey);
-      final items = await _webGetScadenze();
-      items.add(s.copyWith(id: id));
-      await _webSaveScadenze(items);
-      return id;
-    }
     final db = await database;
-    return db.insert('scadenze', s.toMap()..remove('id'));
+    final filteredMap = await _sanitizeScadenzaMap(db, s);
+    return db.insert('scadenze', filteredMap);
   }
 
   Future<List<Scadenza>> getAllScadenze() async {
-    if (kIsWeb) {
-      return _webGetScadenze();
-    }
     final db = await database;
-    final rows = await db.query('scadenze', orderBy: 'data_scadenza ASC, id ASC');
-    return rows.map((r) => Scadenza.fromMap(r)).toList();
+    final rows = await db.query('scadenze', orderBy: 'dataScadenza ASC, id ASC');
+    return rows.map(Scadenza.fromMap).toList();
   }
 
   Future<int> updateScadenza(Scadenza s) async {
-    final id = s.id;
-    if (id == null) return 0;
-    if (kIsWeb) {
-      final items = await _webGetScadenze();
-      final idx = items.indexWhere((e) => e.id == id);
-      if (idx == -1) return 0;
-      items[idx] = s;
-      await _webSaveScadenze(items);
-      return 1;
-    }
+    if (s.id == null) return 0;
     final db = await database;
-    return db.update(
-      'scadenze',
-      s.toMap()..remove('id'),
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    final filteredMap = await _sanitizeScadenzaMap(db, s);
+    return db.update('scadenze', filteredMap, where: 'id = ?', whereArgs: [s.id]);
   }
 
   Future<int> deleteScadenza(int id) async {
-    if (kIsWeb) {
-      final items = await _webGetScadenze();
-      final before = items.length;
-      items.removeWhere((e) => e.id == id);
-      await _webSaveScadenze(items);
-      return before - items.length;
-    }
     final db = await database;
     return db.delete('scadenze', where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<int> disattivaSerieNonScadute(String serieId, {required bool attiva}) async {
-    final threshold = _startOfToday();
-    if (kIsWeb) {
-      final items = await _webGetScadenze();
-      int count = 0;
-      for (int i = 0; i < items.length; i++) {
-        final item = items[i];
-        if (item.serieId == serieId && !item.dataScadenza.isBefore(threshold)) {
-          items[i] = item.copyWith(
-            attiva: attiva,
-            svegliaAttiva: attiva,
-            svegliaAnticipoAttiva: attiva,
-          );
-          count++;
-        }
-      }
-      await _webSaveScadenze(items);
-      return count;
-    }
+  Future<int> countAttivitaByCategoria(String categoriaNome) async {
     final db = await database;
-    return db.update(
-      'scadenze',
-      {
-        'attiva': attiva ? 1 : 0,
-        'sveglia_attiva': attiva ? 1 : 0,
-        'sveglia_anticipo_attiva': attiva ? 1 : 0,
-      },
-      where: 'serie_id = ? AND data_scadenza >= ?',
-      whereArgs: [serieId, threshold.toIso8601String()],
+    final clean = categoriaNome.trim();
+    if (clean.isEmpty) return 0;
+    final res = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM scadenze WHERE LOWER(TRIM(categoria)) = LOWER(?)',
+      [clean],
+    );
+    return Sqflite.firstIntValue(res) ?? 0;
+  }
+
+  // --- CATEGORIE ---
+
+  Future<List<String>> getCategorieDb() async {
+    final db = await database;
+    final rows = await db.query('categorie', orderBy: 'LOWER(nome) ASC');
+    return rows
+        .map((r) => (r['nome'] as String?)?.trim() ?? '')
+        .where((n) => n.isNotEmpty)
+        .toList();
+  }
+
+  Future<void> insertCategoriaDb(String nome) async {
+    final clean = nome.trim();
+    if (clean.isEmpty) return;
+    final db = await database;
+    await db.insert(
+      'categorie',
+      {'nome': clean},
+      conflictAlgorithm: ConflictAlgorithm.ignore,
     );
   }
 
-  Future<int> eliminaSerieNonScadute(String serieId) async {
-    final threshold = _startOfToday();
-    if (kIsWeb) {
-      final items = await _webGetScadenze();
-      final before = items.length;
-      items.removeWhere(
-        (item) => item.serieId == serieId && !item.dataScadenza.isBefore(threshold),
-      );
-      await _webSaveScadenze(items);
-      return before - items.length;
+  Future<bool> deleteCategoriaIfUnused(String nome) async {
+    final clean = nome.trim();
+    if (clean.isEmpty) return false;
+    final count = await countAttivitaByCategoria(clean);
+    if (count > 0) {
+      return false;
     }
     final db = await database;
-    return db.delete(
-      'scadenze',
-      where: 'serie_id = ? AND data_scadenza >= ?',
-      whereArgs: [serieId, threshold.toIso8601String()],
+    await db.delete(
+      'categorie',
+      where: 'LOWER(TRIM(nome)) = LOWER(?)',
+      whereArgs: [clean],
     );
+    return true;
   }
 
-  Future<List<FedeltaCard>> _webGetCards() async {
-    final prefs = await _tryGetPrefs();
-    if (prefs != null) {
-      try {
-        final raw = prefs.getString(_webCardsKey);
-        if (raw != null && raw.isNotEmpty) {
-          final decoded = jsonDecode(raw);
-          if (decoded is List) {
-            _memCards = decoded
-                .whereType()
-                .map((e) => FedeltaCard.fromMap(Map<String, dynamic>.from(e)))
-                .toList();
-          }
-        }
-      } catch (_) {
-        _useMemoryFallback = true;
-      }
-    }
-    return List<FedeltaCard>.from(_memCards)
-      ..sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
-  }
-
-  Future<void> _webSaveCards(List<FedeltaCard> cards) async {
-    _memCards = List<FedeltaCard>.from(cards);
-    final prefs = await _tryGetPrefs();
-    if (prefs == null) return;
-    try {
-      await prefs.setString(
-        _webCardsKey,
-        jsonEncode(cards.map((e) => e.toMap()).toList()),
-      );
-    } catch (_) {
-      _useMemoryFallback = true;
-    }
-  }
+  // --- CARDS ---
 
   Future<int> insertCard(FedeltaCard card) async {
-    if (kIsWeb) {
-      final id = await _webNextId(_webNextCardIdKey);
-      final cards = await _webGetCards();
-      cards.add(
-        FedeltaCard(
-          id: id,
-          nome: card.nome,
-          codice: card.codice,
-          imagePath: card.imagePath,
-        ),
-      );
-      await _webSaveCards(cards);
-      return id;
-    }
     final db = await database;
-    return db.insert('carte_fedelta', card.toMap()..remove('id'));
+    final maxRes = await db.rawQuery(
+      'SELECT COALESCE(MAX(sortOrder), -1) + 1 AS nextOrder FROM cards',
+    );
+    final nextOrder = Sqflite.firstIntValue(maxRes) ?? 0;
+    final map = card.copyWith(sortOrder: card.sortOrder == 0 ? nextOrder : card.sortOrder).toMap()
+      ..remove('id');
+    return db.insert('cards', map);
   }
 
   Future<List<FedeltaCard>> getAllCards() async {
-    if (kIsWeb) {
-      return _webGetCards();
-    }
     final db = await database;
-    final rows = await db.query('carte_fedelta', orderBy: 'id DESC');
-    return rows.map((r) => FedeltaCard.fromMap(r)).toList();
+    final rows = await db.query('cards', orderBy: 'sortOrder ASC, id ASC');
+    return rows.map(FedeltaCard.fromMap).toList();
   }
 
   Future<int> updateCard(FedeltaCard card) async {
-    final id = card.id;
-    if (id == null) return 0;
-    if (kIsWeb) {
-      final cards = await _webGetCards();
-      final idx = cards.indexWhere((e) => e.id == id);
-      if (idx == -1) return 0;
-      cards[idx] = card;
-      await _webSaveCards(cards);
-      return 1;
-    }
+    if (card.id == null) return 0;
     final db = await database;
-    return db.update(
-      'carte_fedelta',
-      card.toMap()..remove('id'),
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    final map = card.toMap()..remove('id');
+    return db.update('cards', map, where: 'id = ?', whereArgs: [card.id]);
+  }
+
+  Future<void> updateCardsOrder(List<FedeltaCard> orderedCards) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      for (int i = 0; i < orderedCards.length; i++) {
+        final c = orderedCards[i];
+        if (c.id != null) {
+          await txn.update(
+            'cards',
+            {'sortOrder': i},
+            where: 'id = ?',
+            whereArgs: [c.id],
+          );
+        }
+      }
+    });
   }
 
   Future<int> deleteCard(int id) async {
-    if (kIsWeb) {
-      final cards = await _webGetCards();
-      final before = cards.length;
-      cards.removeWhere((e) => e.id == id);
-      await _webSaveCards(cards);
-      return before - cards.length;
-    }
     final db = await database;
-    return db.delete('carte_fedelta', where: 'id = ?', whereArgs: [id]);
+    return db.delete('cards', where: 'id = ?', whereArgs: [id]);
   }
 }

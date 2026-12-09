@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
+import '../services/database_helper.dart';
+import '../services/database_share_helper.dart';
 import '../services/sync_service.dart';
+import '../widgets/oneapp_top_header.dart';
 
 class SyncLanScreen extends StatefulWidget {
   const SyncLanScreen({super.key});
@@ -53,11 +56,54 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
     });
   }
 
+  Future<void> _ricreaDatabase() async {
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ricrea database locale'),
+        content: const Text(
+          'Verranno eliminati i dati locali salvati sul dispositivo e ricreato un database pulito. Vuoi procedere?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annulla'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kAppDanger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ricrea DB'),
+          ),
+        ],
+      ),
+    );
+    if (conferma != true) return;
+
+    try {
+      await DatabaseHelper.instance.resetDatabase();
+      if (!mounted) return;
+      setState(() {
+        _status = 'Database locale ricreato da zero correttamente.';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Database ricreato da zero.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _status = 'Errore durante la ricreazione del database: $e';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Sync LAN')),
+      appBar: const OneAppTopHeader(subtitle: 'Sync LAN'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -85,6 +131,27 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
                     )
                   : const Icon(Icons.sync),
               label: Text(_syncing ? 'Sincronizzazione...' : 'Sincronizza ora'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: () => DatabaseShareHelper.instance.mostraOpzioniInvioDatabase(context),
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('Invia database (Email / WhatsApp)'),
+            ),
+          ),          const SizedBox(height: 10),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: kAppDanger,
+                side: const BorderSide(color: kAppDanger),
+              ),
+              onPressed: _ricreaDatabase,
+              icon: const Icon(Icons.restore),
+              label: const Text('Ricrea database da zero'),
             ),
           ),
           if (_lastSync != null) ...[

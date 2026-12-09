@@ -10,8 +10,10 @@ import 'package:path_provider/path_provider.dart';
 import '../main.dart';
 import '../models/scadenza.dart';
 import '../services/alarm_service.dart';
+import '../services/allegato_attivita_helper.dart';
 import '../services/category_service.dart';
 import '../services/database_helper.dart';
+import '../widgets/oneapp_top_header.dart';
 
 class _AnticipoOption {
   final int minuti;
@@ -34,6 +36,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   late TextEditingController _titoloCtrl;
   late TextEditingController _importoCtrl;
   String? _imagePath;
+  String? _allegatoPath;
 
   List<String> _categorie = [];
   late String _categoria;
@@ -87,6 +90,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     _eseguita = s.eseguita;
     _attiva = s.attiva;
     _imagePath = s.imagePath;
+    _allegatoPath = s.allegatoPath;
 
     final parts = s.oraSveglia.split(':');
     final h = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 9) : 9;
@@ -146,7 +150,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     });
   }
 
-  Future<void> _scegliImmagine(ImageSource source) async {
+  Future<void> _selezionaImmagine(ImageSource source) async {
     final img = await _picker.pickImage(
       source: source,
       maxWidth: 512,
@@ -309,7 +313,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                 title: const Text('Scatta foto'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _scegliImmagine(ImageSource.camera);
+                  _selezionaImmagine(ImageSource.camera);
                 },
               ),
             ListTile(
@@ -317,7 +321,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
               title: const Text('Scegli da galleria'),
               onTap: () {
                 Navigator.pop(ctx);
-                _scegliImmagine(ImageSource.gallery);
+                _selezionaImmagine(ImageSource.gallery);
               },
             ),
             ListTile(
@@ -341,6 +345,20 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _scegliAllegato() async {
+    try {
+      final saved = await AllegatoAttivitaHelper.scegliESalvaAllegato(context: context);
+      if (saved != null && mounted) {
+        setState(() => _allegatoPath = saved);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$e')),
+      );
+    }
   }
 
   Widget _buildImagePreview() {
@@ -461,6 +479,8 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       synced: false,
       imagePath: _imagePath,
       clearImage: _imagePath == null,
+      allegatoPath: _allegatoPath,
+      clearAllegato: _allegatoPath == null,
     );
 
     await DatabaseHelper.instance.updateScadenza(aggiornata);
@@ -472,6 +492,31 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
 
   Future<void> _elimina() async {
     if (widget.scadenza.id == null) return;
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Conferma eliminazione'),
+        content: Text(
+          'Vuoi davvero eliminare l\'attività "${widget.scadenza.titolo}"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annulla'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kAppDanger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Elimina'),
+          ),
+        ],
+      ),
+    );
+    if (conferma != true) return;
+
     await DatabaseHelper.instance.deleteScadenza(widget.scadenza.id!);
     await AlarmService.instance.cancelAlarmForScadenza(widget.scadenza.id!);
     if (!mounted) return;
@@ -481,10 +526,13 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   @override
   Widget build(BuildContext context) {
     final df = DateFormat('dd/MM/yyyy');
+    final hasAllegato = _allegatoPath != null && _allegatoPath!.isNotEmpty;
+    final nomeAllegato = hasAllegato ? _allegatoPath!.split(RegExp(r'[/\\]')).last : '';
+
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text('Modifica Descrizione e Scadenza'),
+      appBar: OneAppTopHeader(
+        subtitle: 'Modifica',
         actions: [
           if (widget.scadenza.id != null)
             IconButton(
@@ -531,6 +579,37 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                     )
                   : const Icon(Icons.chevron_right),
               onTap: _mostraOpzioniImmagine,
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: Colors.grey.shade400),
+              ),
+              leading: const Icon(Icons.attach_file, color: kAppPrimary),
+              title: const Text('Allegato attività (PDF, PNG, Word, Excel, TXT, HTML)'),
+              subtitle: Text(
+                hasAllegato ? nomeAllegato : 'Tocca per allegare un file all\'attività',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: _scegliAllegato,
+                    child: Text(hasAllegato ? 'Cambia' : 'Allega'),
+                  ),
+                  if (hasAllegato)
+                    IconButton(
+                      icon: const Icon(Icons.close, color: kAppDanger),
+                      tooltip: 'Rimuovi allegato',
+                      onPressed: () => setState(() => _allegatoPath = null),
+                    ),
+                ],
+              ),
+              onTap: _scegliAllegato,
             ),
             const SizedBox(height: 14),
             Row(
