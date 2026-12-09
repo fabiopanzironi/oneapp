@@ -51,6 +51,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return s.attiva ? _bluNonScaduta : Colors.grey.shade400;
   }
 
+  bool _isAssetPath(String path) {
+    final normalized = path.replaceAll('\\', '/').trim();
+    return normalized.startsWith('assets/');
+  }
+
+  String _normalizePath(String path) => path.replaceAll('\\', '/').trim();
+
   Future<void> _loadData() async {
     setState(() => _loading = true);
     try {
@@ -415,31 +422,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
+    final isAsset = _isAssetPath(path);
+    Widget imgWidget;
+    if (isAsset) {
+      imgWidget = Padding(
+        padding: const EdgeInsets.all(5),
+        child: Image.asset(
+          _normalizePath(path),
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
+        ),
+      );
+    } else if (kIsWeb) {
+      imgWidget = Image.network(
+        path,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
+      );
+    } else {
+      imgWidget = Image.file(
+        File(path),
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
+      );
+    }
+
     return Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: bgColor,
+        color: isAsset ? Colors.grey.shade100 : bgColor,
         border: Border.all(color: bgColor, width: 2),
       ),
-      child: ClipOval(
-        child: kIsWeb
-            ? Image.network(
-                path,
-                width: 40,
-                height: 40,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
-              )
-            : Image.file(
-                File(path),
-                width: 40,
-                height: 40,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
-              ),
-      ),
+      child: ClipOval(child: imgWidget),
     );
   }
 

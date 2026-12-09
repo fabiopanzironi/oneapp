@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
@@ -93,6 +95,42 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     _loadCategories();
   }
 
+  bool _isAssetPath(String? path) {
+    if (path == null || path.isEmpty) return false;
+    final normalized = path.replaceAll('\\', '/').trim();
+    return normalized.startsWith('assets/');
+  }
+
+  String _normalizePath(String path) => path.replaceAll('\\', '/').trim();
+
+  Future<List<String>> _caricaAssetsImages() async {
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final paths = manifest
+          .listAssets()
+          .map((e) => e.replaceAll('\\', '/').trim())
+          .where((e) => e.startsWith('assets/images/'))
+          .toSet()
+          .toList()
+        ..sort();
+      return paths;
+    } catch (_) {
+      try {
+        final raw = await rootBundle.loadString('AssetManifest.json');
+        final Map<String, dynamic> decoded = json.decode(raw);
+        final paths = decoded.keys
+            .map((e) => e.replaceAll('\\', '/').trim())
+            .where((e) => e.startsWith('assets/images/'))
+            .toSet()
+            .toList()
+          ..sort();
+        return paths;
+      } catch (_) {
+        return [];
+      }
+    }
+  }
+
   Future<void> _loadCategories() async {
     final cats = await CategoryService.instance.getCategories();
     if (!mounted) return;
@@ -134,6 +172,129 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     setState(() => _imagePath = savedPath);
   }
 
+  Future<void> _mostraPickerAssetsImages() async {
+    final allAssets = await _caricaAssetsImages();
+    if (!mounted) return;
+
+    if (allAssets.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nessuna immagine trovata in assets/images/. Controlla pubspec.yaml.'),
+        ),
+      );
+      return;
+    }
+
+    String query = '';
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final q = query.trim().toLowerCase();
+          final filtered = q.isEmpty
+              ? allAssets
+              : allAssets.where((path) => path.toLowerCase().contains(q)).toList();
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Seleziona da assets/images (${filtered.length})',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    decoration: const InputDecoration(
+                      hintText: 'Cerca nome file...',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    onChanged: (val) => setModalState(() => query = val),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 360,
+                    child: filtered.isEmpty
+                        ? const Center(child: Text('Nessuna icona corrispondente'))
+                        : GridView.builder(
+                            itemCount: filtered.length,
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 4,
+                              crossAxisSpacing: 10,
+                              mainAxisSpacing: 10,
+                            ),
+                            itemBuilder: (_, index) {
+                              final assetPath = filtered[index];
+                              final isSelected = _isAssetPath(_imagePath) &&
+                                  _normalizePath(_imagePath!) == _normalizePath(assetPath);
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => Navigator.pop(ctx, assetPath),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? kAppPrimary.withOpacity(0.08)
+                                        : Colors.grey.shade50,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isSelected ? kAppPrimary : Colors.grey.shade300,
+                                      width: isSelected ? 2 : 1,
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.all(6),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Expanded(
+                                        child: Image.asset(
+                                          assetPath,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) => const Icon(
+                                            Icons.broken_image,
+                                            size: 20,
+                                            color: kAppDanger,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        assetPath.split('/').last,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 10),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (selected != null && mounted) {
+      setState(() => _imagePath = selected);
+    }
+  }
+
   void _mostraOpzioniImmagine() {
     showModalBottomSheet(
       context: context,
@@ -159,6 +320,14 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                 _scegliImmagine(ImageSource.gallery);
               },
             ),
+            ListTile(
+              leading: const Icon(Icons.collections_outlined, color: kAppPrimary),
+              title: const Text('Scegli da assets/images'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _mostraPickerAssetsImages();
+              },
+            ),
             if (_imagePath != null)
               ListTile(
                 leading: const Icon(Icons.delete_outline, color: kAppDanger),
@@ -175,7 +344,8 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   }
 
   Widget _buildImagePreview() {
-    if (_imagePath == null || _imagePath!.isEmpty) {
+    final hasImg = _imagePath != null && _imagePath!.isNotEmpty;
+    if (!hasImg) {
       return Container(
         width: 44,
         height: 44,
@@ -186,22 +356,41 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
         child: const Icon(Icons.add_a_photo_outlined, color: kAppPrimary, size: 22),
       );
     }
-    return ClipOval(
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: kIsWeb
-            ? Image.network(
-                _imagePath!,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary),
-              )
-            : Image.file(
-                File(_imagePath!),
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary),
-              ),
+
+    final isAsset = _isAssetPath(_imagePath);
+    Widget imgWidget;
+    if (isAsset) {
+      imgWidget = Padding(
+        padding: const EdgeInsets.all(5),
+        child: Image.asset(
+          _normalizePath(_imagePath!),
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary),
+        ),
+      );
+    } else if (kIsWeb) {
+      imgWidget = Image.network(
+        _imagePath!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary),
+      );
+    } else {
+      imgWidget = Image.file(
+        File(_imagePath!),
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary),
+      );
+    }
+
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isAsset ? Colors.grey.shade100 : Colors.transparent,
+        border: Border.all(color: kAppPrimary.withOpacity(0.35)),
       ),
+      child: ClipOval(child: imgWidget),
     );
   }
 
@@ -460,7 +649,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('1. Promemoria anticipato'),
-              subtitle: const Text('Avvisa prima della scadenza dell\'evento'),
+              subtitle: const Text("Avvisa prima della scadenza dell'evento"),
               activeColor: kAppPrimary,
               value: _svegliaAnticipoAttiva,
               onChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
@@ -500,7 +689,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('2. Sveglia alla scadenza'),
-              subtitle: const Text('Suona nel giorno e all\'orario dell\'evento'),
+              subtitle: const Text("Suona nel giorno e all'orario dell'evento"),
               activeColor: kAppPrimary,
               value: _svegliaAttiva,
               onChanged: (v) => setState(() => _svegliaAttiva = v),
@@ -524,12 +713,12 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                 },
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
             SafeArea(
               top: false,
               child: Padding(
                 padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(context).viewPadding.bottom + 24,
+                  bottom: MediaQuery.of(context).viewPadding.bottom + 8,
                 ),
                 child: SizedBox(
                   height: 52,
