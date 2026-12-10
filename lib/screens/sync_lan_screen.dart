@@ -141,7 +141,8 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
               icon: const Icon(Icons.share_outlined),
               label: const Text('Invia database (Email / WhatsApp)'),
             ),
-          ),          const SizedBox(height: 10),
+          ),
+          const SizedBox(height: 10),
           SizedBox(
             height: 48,
             child: OutlinedButton.icon(

@@ -12,7 +12,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _dbName = 'oneapp_scadenze.db';
-  static const int _dbVersion = 6;
+  static const int _dbVersion = 7;
 
   Database? _db;
 
@@ -42,19 +42,20 @@ class DatabaseHelper {
             titolo TEXT NOT NULL,
             categoria TEXT NOT NULL,
             importo REAL,
-            isEntrata INTEGER NOT NULL DEFAULT 0,
+            is_entrata INTEGER NOT NULL DEFAULT 0,
             periodicita TEXT NOT NULL,
-            dataScadenza TEXT NOT NULL,
-            svegliaAnticipoAttiva INTEGER NOT NULL DEFAULT 1,
-            minutiAnticipoSveglia INTEGER NOT NULL DEFAULT 1440,
-            svegliaAttiva INTEGER NOT NULL DEFAULT 1,
-            oraSveglia TEXT NOT NULL,
+            data_scadenza TEXT NOT NULL,
+            sveglia_anticipo_attiva INTEGER NOT NULL DEFAULT 1,
+            minuti_anticipo_sveglia INTEGER NOT NULL DEFAULT 1440,
+            sveglia_attiva INTEGER NOT NULL DEFAULT 1,
+            ora_sveglia TEXT NOT NULL,
             eseguita INTEGER NOT NULL DEFAULT 0,
             attiva INTEGER NOT NULL DEFAULT 1,
-            serieId TEXT,
+            serie_id TEXT,
             synced INTEGER NOT NULL DEFAULT 0,
-            imagePath TEXT,
-            allegatoPath TEXT
+            image_path TEXT,
+            allegato_path TEXT,
+            note TEXT
           )
         ''');
 
@@ -77,8 +78,8 @@ class DatabaseHelper {
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
-          await _addColumnIfMissing(db, 'scadenze', 'imagePath', 'TEXT');
-          await _addColumnIfMissing(db, 'scadenze', 'allegatoPath', 'TEXT');
+          await _addColumnIfMissing(db, 'scadenze', 'image_path', 'TEXT');
+          await _addColumnIfMissing(db, 'scadenze', 'allegato_path', 'TEXT');
         }
         if (oldVersion < 3) {
           await db.execute('''
@@ -120,6 +121,9 @@ class DatabaseHelper {
           await _addColumnIfMissing(db, 'scadenze', 'image_path', 'TEXT');
           await _addColumnIfMissing(db, 'scadenze', 'allegato_path', 'TEXT');
         }
+        if (oldVersion < 7) {
+          await _addColumnIfMissing(db, 'scadenze', 'note', 'TEXT');
+        }
       },
     );
   }
@@ -156,7 +160,6 @@ class DatabaseHelper {
       }
     }
 
-    // Prova anche a eliminare eventuale DB in cartella sqflite predefinita
     try {
       final sqfliteDir = await getDatabasesPath();
       final altFile = File(p.join(sqfliteDir, _dbName));
@@ -171,8 +174,6 @@ class DatabaseHelper {
     _db = await _initDb();
   }
 
-  // --- SCADENZE / ATTIVITÀ ---
-
   Future<void> _ensureScadenzeColumns(Database db) async {
     await _addColumnIfMissing(db, 'scadenze', 'is_entrata', 'INTEGER NOT NULL DEFAULT 0');
     await _addColumnIfMissing(db, 'scadenze', 'data_scadenza', 'TEXT');
@@ -183,15 +184,7 @@ class DatabaseHelper {
     await _addColumnIfMissing(db, 'scadenze', 'serie_id', 'TEXT');
     await _addColumnIfMissing(db, 'scadenze', 'image_path', 'TEXT');
     await _addColumnIfMissing(db, 'scadenze', 'allegato_path', 'TEXT');
-    await _addColumnIfMissing(db, 'scadenze', 'isEntrata', 'INTEGER NOT NULL DEFAULT 0');
-    await _addColumnIfMissing(db, 'scadenze', 'dataScadenza', 'TEXT');
-    await _addColumnIfMissing(db, 'scadenze', 'svegliaAnticipoAttiva', 'INTEGER NOT NULL DEFAULT 1');
-    await _addColumnIfMissing(db, 'scadenze', 'minutiAnticipoSveglia', 'INTEGER NOT NULL DEFAULT 1440');
-    await _addColumnIfMissing(db, 'scadenze', 'svegliaAttiva', 'INTEGER NOT NULL DEFAULT 1');
-    await _addColumnIfMissing(db, 'scadenze', 'oraSveglia', "TEXT NOT NULL DEFAULT '09:00'");
-    await _addColumnIfMissing(db, 'scadenze', 'serieId', 'TEXT');
-    await _addColumnIfMissing(db, 'scadenze', 'imagePath', 'TEXT');
-    await _addColumnIfMissing(db, 'scadenze', 'allegatoPath', 'TEXT');
+    await _addColumnIfMissing(db, 'scadenze', 'note', 'TEXT');
   }
 
   Object? _fallbackNonNullValue(String colName, Scadenza s) {
@@ -262,7 +255,10 @@ class DatabaseHelper {
 
   Future<List<Scadenza>> getAllScadenze() async {
     final db = await database;
-    final rows = await db.query('scadenze', orderBy: 'dataScadenza ASC, id ASC');
+    final cols = await db.rawQuery('PRAGMA table_info(scadenze)');
+    final hasSnake = cols.any((c) => c['name'] == 'data_scadenza');
+    final orderCol = hasSnake ? 'data_scadenza' : 'dataScadenza';
+    final rows = await db.query('scadenze', orderBy: '$orderCol ASC, id ASC');
     return rows.map(Scadenza.fromMap).toList();
   }
 
@@ -288,8 +284,6 @@ class DatabaseHelper {
     );
     return Sqflite.firstIntValue(res) ?? 0;
   }
-
-  // --- CATEGORIE ---
 
   Future<List<String>> getCategorieDb() async {
     final db = await database;
@@ -326,8 +320,6 @@ class DatabaseHelper {
     );
     return true;
   }
-
-  // --- CARDS ---
 
   Future<int> insertCard(FedeltaCard card) async {
     final db = await database;

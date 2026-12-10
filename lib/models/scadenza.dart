@@ -16,6 +16,7 @@ class Scadenza {
   final bool synced;
   final String? imagePath;
   final String? allegatoPath;
+  final String? note;
 
   Scadenza({
     this.id,
@@ -35,6 +36,7 @@ class Scadenza {
     this.synced = false,
     this.imagePath,
     this.allegatoPath,
+    this.note,
   });
 
   double get importoCalcolo => importo ?? 0.0;
@@ -63,6 +65,8 @@ class Scadenza {
     bool clearImage = false,
     String? allegatoPath,
     bool clearAllegato = false,
+    String? note,
+    bool clearNote = false,
   }) {
     return Scadenza(
       id: id ?? this.id,
@@ -82,6 +86,7 @@ class Scadenza {
       synced: synced ?? this.synced,
       imagePath: clearImage ? null : (imagePath ?? this.imagePath),
       allegatoPath: clearAllegato ? null : (allegatoPath ?? this.allegatoPath),
+      note: clearNote ? null : (note ?? this.note),
     );
   }
 
@@ -104,28 +109,44 @@ class Scadenza {
       'synced': synced ? 1 : 0,
       'image_path': imagePath,
       'allegato_path': allegatoPath,
+      'note': note,
     };
   }
 
   factory Scadenza.fromMap(Map<String, dynamic> map) {
+    final rawData = map['data_scadenza'] ?? map['dataScadenza'] ?? '';
+    final rawEntrata = map['is_entrata'] ?? map['isEntrata'] ?? 0;
+    final rawAnticipoAttiva = map['sveglia_anticipo_attiva'] ?? map['svegliaAnticipoAttiva'] ?? 0;
+    final rawMinutiAnticipo = map['minuti_anticipo_sveglia'] ?? map['minutiAnticipoSveglia'] ?? 1440;
+    final rawSvegliaAttiva = map['sveglia_attiva'] ?? map['svegliaAttiva'] ?? 0;
+    final rawOraSveglia = map['ora_sveglia'] ?? map['oraSveglia'] ?? '09:00';
+    final rawSerieId = map['serie_id'] ?? map['serieId'];
+    final rawImagePath = map['image_path'] ?? map['imagePath'];
+    final rawAllegatoPath = map['allegato_path'] ?? map['allegatoPath'];
+    final rawNote = map['note'];
+
     return Scadenza(
       id: map['id'] as int?,
       titolo: (map['titolo'] ?? '') as String,
-      categoria: (map['categoria'] ?? 'Utenze') as String,
+      categoria: (map['categoria'] ?? 'Altro') as String,
       importo: map['importo'] != null ? (map['importo'] as num).toDouble() : null,
-      isEntrata: (map['is_entrata'] ?? 0) == 1,
+      isEntrata: (rawEntrata is int ? rawEntrata : int.tryParse('$rawEntrata') ?? 0) == 1,
       periodicita: (map['periodicita'] ?? 'Una tantum') as String,
-      dataScadenza: DateTime.tryParse((map['data_scadenza'] ?? '') as String) ?? DateTime.now(),
-      svegliaAnticipoAttiva: (map['sveglia_anticipo_attiva'] ?? 0) == 1,
-      minutiAnticipoSveglia: (map['minuti_anticipo_sveglia'] as int?) ?? 1440,
-      svegliaAttiva: (map['sveglia_attiva'] ?? 0) == 1,
-      oraSveglia: (map['ora_sveglia'] ?? '09:00') as String,
-      eseguita: (map['eseguita'] ?? 0) == 1,
-      attiva: (map['attiva'] ?? 1) == 1,
-      serieId: map['serie_id'] as String?,
-      synced: (map['synced'] ?? 0) == 1,
-      imagePath: map['image_path'] as String?,
-      allegatoPath: map['allegato_path'] as String?,
+      dataScadenza: DateTime.tryParse('$rawData') ?? DateTime.now(),
+      svegliaAnticipoAttiva:
+          (rawAnticipoAttiva is int ? rawAnticipoAttiva : int.tryParse('$rawAnticipoAttiva') ?? 0) == 1,
+      minutiAnticipoSveglia:
+          rawMinutiAnticipo is int ? rawMinutiAnticipo : (int.tryParse('$rawMinutiAnticipo') ?? 1440),
+      svegliaAttiva:
+          (rawSvegliaAttiva is int ? rawSvegliaAttiva : int.tryParse('$rawSvegliaAttiva') ?? 0) == 1,
+      oraSveglia: '$rawOraSveglia',
+      eseguita: ((map['eseguita'] ?? 0) is int ? (map['eseguita'] ?? 0) as int : int.tryParse('${map['eseguita']}') ?? 0) == 1,
+      attiva: ((map['attiva'] ?? 1) is int ? (map['attiva'] ?? 1) as int : int.tryParse('${map['attiva']}') ?? 1) == 1,
+      serieId: rawSerieId as String?,
+      synced: ((map['synced'] ?? 0) is int ? (map['synced'] ?? 0) as int : int.tryParse('${map['synced']}') ?? 0) == 1,
+      imagePath: rawImagePath as String?,
+      allegatoPath: rawAllegatoPath as String?,
+      note: rawNote as String?,
     );
   }
 }

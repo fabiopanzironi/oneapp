@@ -64,7 +64,6 @@ class AllegatoAttivitaHelper {
 
     final docsDir = await getApplicationDocumentsDirectory();
     final searchDirs = <Directory>[
-      Directory(p.join(docsDir.path, 'allegati_attivita')),
       docsDir,
     ];
     if (Platform.isWindows) {

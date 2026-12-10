@@ -53,11 +53,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   bool _isAssetPath(String path) {
-    final normalized = path.replaceAll('\\', '/').trim();
+    final normalized = path.replaceAll(r'\', '/').trim();
     return normalized.startsWith('assets/');
   }
 
-  String _normalizePath(String path) => path.replaceAll('\\', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
 
   Future<void> _loadData() async {
     setState(() => _loading = true);
@@ -411,12 +411,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ? Icons.alarm
           : (s.isEntrata ? Icons.arrow_downward : Icons.credit_card),
       color: tint,
-      size: 40,
+      size: 36,
     );
 
     final path = s.imagePath;
     if (path == null || path.trim().isEmpty) {
-      return SizedBox(width: 48, height: 48, child: Center(child: fallbackIcon));
+      return SizedBox(width: 44, height: 44, child: Center(child: fallbackIcon));
     }
 
     final isAsset = _isAssetPath(path);
@@ -424,94 +424,117 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (isAsset) {
       imgWidget = Image.asset(
         _normalizePath(path),
-        width: 48,
-        height: 48,
+        width: 44,
+        height: 44,
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
       );
     } else if (kIsWeb) {
       imgWidget = Image.network(
         path,
-        width: 48,
-        height: 48,
+        width: 44,
+        height: 44,
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
       );
     } else {
       imgWidget = Image.file(
         File(path),
-        width: 48,
-        height: 48,
+        width: 44,
+        height: 44,
         fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => Center(child: fallbackIcon),
       );
     }
 
-    return SizedBox(width: 48, height: 48, child: Center(child: imgWidget));
+    return SizedBox(width: 44, height: 44, child: Center(child: imgWidget));
   }
 
   Widget _scadenzaTile(Scadenza s) {
     final df = DateFormat('dd/MM/yyyy');
     final statoTag = !s.attiva ? ' • Disattivata' : '';
     final importoTesto = _testoImportoChiaro(s);
+    final infoEstesa =
+        '${s.categoria} • Scade ${df.format(s.dataScadenza)} • $importoTesto • ${s.periodicita}$statoTag';
+
     return Card(
       color: Colors.white,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: Colors.grey.shade300),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         onTap: () => _modificaScadenza(s),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _leadingScadenza(s),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s.titolo,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        decoration: (s.eseguita || !s.attiva) ? TextDecoration.lineThrough : null,
-                      ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _leadingScadenza(s),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.titolo,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black87,
+                            decoration: (s.eseguita || !s.attiva) ? TextDecoration.lineThrough : null,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          infoEstesa,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${s.categoria} • Scade ${df.format(s.dataScadenza)}',
-                      style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$importoTesto • ${s.periodicita}$statoTag',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              if (s.id != null)
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, color: kAppDanger),
-                  tooltip: 'Elimina attività',
-                  onPressed: () => _eliminaAttivitaConConferma(s),
-                ),
-              const SizedBox(width: 4),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: s.eseguita ? Colors.grey.shade300 : _bluNonScaduta,
-                  foregroundColor: s.eseguita ? Colors.black87 : Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: () => _toggleEseguito(s),
-                child: Text(s.eseguita ? 'Riapri' : 'Esegui'),
+              const SizedBox(height: 12),
+              Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (s.id != null)
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline, color: kAppDanger, size: 22),
+                      tooltip: 'Elimina attività',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _eliminaAttivitaConConferma(s),
+                    ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: s.eseguita ? Colors.grey.shade300 : _bluNonScaduta,
+                      foregroundColor: s.eseguita ? Colors.black87 : Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () => _toggleEseguito(s),
+                    child: Text(
+                      s.eseguita ? 'Riapri' : 'Esegui',
+                      maxLines: 1,
+                      softWrap: false,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

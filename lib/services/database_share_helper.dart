@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:share_plus/share_plus.dart';
 
 class DatabaseShareHelper {
   DatabaseShareHelper._();
@@ -71,7 +71,6 @@ class DatabaseShareHelper {
       ),
       builder: (ctx) {
         final fileName = p.basename(exportedFile.path);
-        final folderPath = p.dirname(exportedFile.path);
 
         return SafeArea(
           child: Padding(
@@ -93,37 +92,13 @@ class DatabaseShareHelper {
                 ListTile(
                   leading: const CircleAvatar(
                     backgroundColor: Color(0xFFE3F2FD),
-                    child: Icon(Icons.email_outlined, color: Color(0xFF1565C0)),
+                    child: Icon(Icons.share, color: Color(0xFF1565C0)),
                   ),
-                  title: const Text('Invia tramite Email (con allegato)'),
-                  subtitle: const Text('Apre il client email e apre la cartella del file da allegare'),
+                  title: const Text('Invia / Condividi file (Email, WhatsApp, Drive...)'),
+                  subtitle: const Text("Allega direttamente il file database all'app scelta"),
                   onTap: () async {
                     Navigator.pop(ctx);
-                    await _avviaInvioEmailConFile(context, exportedFile);
-                  },
-                ),
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFE8F5E9),
-                    child: Icon(Icons.chat_outlined, color: Color(0xFF2E7D32)),
-                  ),
-                  title: const Text('Invia su WhatsApp (allega file)'),
-                  subtitle: const Text('Apre WhatsApp e seleziona il file database da allegare'),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _avviaInvioWhatsAppConFile(context, exportedFile);
-                  },
-                ),
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFF5F5F5),
-                    child: Icon(Icons.folder_open, color: Colors.black87),
-                  ),
-                  title: const Text('Apri cartella file esportato'),
-                  subtitle: Text(folderPath, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await _apriCartellaFile(context, exportedFile);
+                    await _condividiDatabase(context, exportedFile);
                   },
                 ),
                 ListTile(
@@ -150,84 +125,23 @@ class DatabaseShareHelper {
     );
   }
 
-  Future<void> _apriCartellaFile(BuildContext context, File file) async {
+  Future<void> _condividiDatabase(BuildContext context, File file) async {
     try {
-      if (Platform.isWindows) {
-        await Process.run('explorer.exe', ['/select,', file.path]);
-      } else if (Platform.isMacOS) {
-        await Process.run('open', ['-R', file.path]);
-      } else if (Platform.isLinux) {
-        await Process.run('xdg-open', [p.dirname(file.path)]);
-      } else {
-        final uri = Uri.directory(p.dirname(file.path));
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
+      final fileName = p.basename(file.path);
+      final box = context.findRenderObject() as RenderBox?;
+      final origin = box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
+
+      await Share.shareXFiles(
+        [XFile(file.path, name: fileName, mimeType: 'application/octet-stream')],
+        subject: 'Backup Database OneApp ($fileName)',
+        text: 'In allegato il file di backup del database OneApp ($fileName).',
+        sharePositionOrigin: origin,
+      );
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Percorso file: ${file.path} ($e)')),
+        SnackBar(content: Text('Errore durante la condivisione: $e')),
       );
     }
-  }
-
-  Future<void> _avviaInvioEmailConFile(BuildContext context, File file) async {
-    await Clipboard.setData(ClipboardData(text: file.path));
-    await _apriCartellaFile(context, file);
-
-    final subject = Uri.encodeComponent('Backup Database OneApp (${p.basename(file.path)})');
-    final body = Uri.encodeComponent(
-      'In allegato il file di backup del database OneApp:\n'
-      'Nome file: ${p.basename(file.path)}\n'
-      'Percorso locale: ${file.path}',
-    );
-    final mailtoUri = Uri.parse('mailto:?subject=$subject&body=$body');
-
-    bool openedMail = false;
-    try {
-      openedMail = await launchUrl(mailtoUri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      openedMail = false;
-    }
-
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 6),
-        content: Text(
-          openedMail
-              ? 'Email aperta e cartella del file mostrata: allega "${p.basename(file.path)}".'
-              : 'Cartella aperta e percorso copiato: allega manualmente "${p.basename(file.path)}" nella tua email.',
-        ),
-      ),
-    );
-  }
-
-  Future<void> _avviaInvioWhatsAppConFile(BuildContext context, File file) async {
-    await Clipboard.setData(ClipboardData(text: file.path));
-    await _apriCartellaFile(context, file);
-
-    final text = Uri.encodeComponent(
-      'Backup Database OneApp: ${p.basename(file.path)} (percorso: ${file.path})',
-    );
-    final waUri = Uri.parse('https://wa.me/?text=$text');
-
-    bool openedWa = false;
-    try {
-      openedWa = await launchUrl(waUri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      openedWa = false;
-    }
-
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 6),
-        content: Text(
-          openedWa
-              ? 'WhatsApp aperto e file evidenziato nella cartella: seleziona "${p.basename(file.path)}" come allegato.'
-              : 'File evidenziato nella cartella e percorso copiato: allega "${p.basename(file.path)}" su WhatsApp.',
-        ),
-      ),
-    );
   }
 }

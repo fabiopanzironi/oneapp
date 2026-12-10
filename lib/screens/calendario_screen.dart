@@ -34,9 +34,9 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     });
   }
 
-  bool _isAssetPath(String path) => path.replaceAll('\\', '/').trim().startsWith('assets/');
+  bool _isAssetPath(String path) => path.replaceAll(r'\', '/').trim().startsWith('assets/');
 
-  String _normalizePath(String path) => path.replaceAll('\\', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
 
   Widget _buildAttivitaIcona(Scadenza s) {
     final fallback = Icon(
@@ -114,6 +114,8 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                             leading: _buildAttivitaIcona(s),
                             title: Text(
                               s.titolo,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 decoration: s.eseguita ? TextDecoration.lineThrough : null,
@@ -121,6 +123,8 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                             ),
                             subtitle: Text(
                               '${df.format(s.dataScadenza)} • ${s.categoria} • ${s.importoFormattato}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         );

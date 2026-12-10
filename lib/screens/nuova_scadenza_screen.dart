@@ -45,6 +45,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titoloCtrl = TextEditingController();
   final _importoCtrl = TextEditingController();
+  final _noteCtrl = TextEditingController();
   final ImagePicker _picker = ImagePicker();
 
   List<String> _categorie = [];
@@ -62,6 +63,11 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   String? _imagePath;
   String? _allegatoPath;
   String _selectedOccorrenzaId = '6_mesi';
+
+  bool _ripetizioneAperta = false;
+  bool _allegatiAperti = false;
+  bool _importoAperto = false;
+  bool _noteAperte = false;
 
   final List<String> _periodicitaList = [
     'Una tantum',
@@ -99,18 +105,18 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
 
   bool _isAssetPath(String? path) {
     if (path == null || path.isEmpty) return false;
-    final normalized = path.replaceAll('\\', '/').trim();
+    final normalized = path.replaceAll(r'\', '/').trim();
     return normalized.startsWith('assets/');
   }
 
-  String _normalizePath(String path) => path.replaceAll('\\', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
 
   Future<List<String>> _caricaAssetsImages() async {
     try {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final paths = manifest
           .listAssets()
-          .map((e) => e.replaceAll('\\', '/').trim())
+          .map((e) => e.replaceAll(r'\', '/').trim())
           .where((e) => e.startsWith('assets/images/'))
           .toSet()
           .toList()
@@ -121,11 +127,11 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
         final raw = await rootBundle.loadString('AssetManifest.json');
         final Map<String, dynamic> decoded = json.decode(raw);
         final paths = decoded.keys
-            .map((e) => e.replaceAll('\\', '/').trim())
+            .map((e) => e.replaceAll(r'\', '/').trim())
             .where((e) => e.startsWith('assets/images/'))
             .toSet()
-            .toList()
-          ..sort();
+          .toList()
+        ..sort();
         return paths;
       } catch (_) {
         return [];
@@ -139,7 +145,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     setState(() {
       _categorie = cats;
       if (_categoria == null && cats.isNotEmpty) {
-        _categoria = cats.first;
+        _categoria = cats.contains('Altro') ? 'Altro' : cats.first;
       } else if (_categoria != null && !cats.contains(_categoria)) {
         _categoria = cats.isNotEmpty ? cats.first : null;
       }
@@ -155,6 +161,22 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
         setState(() {
           _categorie = cats;
           _categoria = created;
+        });
+      },
+    );
+  }
+
+  Future<void> _gestisciCategorie() async {
+    await CategoryService.instance.showManageCategoriesDialog(
+      context,
+      onChanged: () async {
+        final cats = await CategoryService.instance.getCategories();
+        if (!mounted) return;
+        setState(() {
+          _categorie = cats;
+          if (_categoria != null && !cats.contains(_categoria)) {
+            _categoria = cats.isNotEmpty ? cats.first : null;
+          }
         });
       },
     );
@@ -356,49 +378,87 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     }
   }
 
-  Widget _buildAnteprimaMiniatura() {
+  Widget _buildHeaderAvatarBadge() {
     final hasImg = _imagePath != null && _imagePath!.isNotEmpty;
     final isAsset = hasImg && _isAssetPath(_imagePath);
 
-    Widget content;
+    Widget inner;
     if (!hasImg) {
-      content = const Icon(Icons.alarm, color: Colors.white, size: 22);
+      inner = const Icon(Icons.alarm, color: Colors.white, size: 32);
     } else if (isAsset) {
-      content = Padding(
-        padding: const EdgeInsets.all(6),
+      inner = Padding(
+        padding: const EdgeInsets.all(10),
         child: Image.asset(
           _normalizePath(_imagePath!),
           fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary, size: 22),
+          errorBuilder: (_, __, ___) => const Icon(Icons.alarm, color: Colors.white, size: 32),
         ),
       );
     } else if (kIsWeb) {
-      content = Image.network(
+      inner = Image.network(
         _imagePath!,
-        width: 46,
-        height: 46,
+        width: 64,
+        height: 64,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary, size: 22),
+        errorBuilder: (_, __, ___) => const Icon(Icons.alarm, color: Colors.white, size: 32),
       );
     } else {
-      content = Image.file(
+      inner = Image.file(
         File(_imagePath!),
-        width: 46,
-        height: 46,
+        width: 64,
+        height: 64,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: kAppPrimary, size: 22),
+        errorBuilder: (_, __, ___) => const Icon(Icons.alarm, color: Colors.white, size: 32),
       );
     }
 
-    return Container(
-      width: 46,
-      height: 46,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: hasImg ? Colors.grey.shade100 : kAppPrimary,
-        border: Border.all(color: kAppPrimary, width: 2),
-      ),
-      child: ClipOval(child: content),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onTap: _mostraOpzioniImmagine,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: hasImg && !isAsset ? Colors.grey.shade100 : const Color(0xFF1565C0),
+                ),
+                child: ClipOval(child: inner),
+              ),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.grey.shade400),
+                  ),
+                  child: const Icon(Icons.edit, size: 13, color: Colors.black87),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: _mostraOpzioniImmagine,
+          child: const Text(
+            'Cambia immagine',
+            style: TextStyle(
+              color: Color(0xFF1565C0),
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -406,6 +466,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   void dispose() {
     _titoloCtrl.dispose();
     _importoCtrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
   }
 
@@ -482,7 +543,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   Future<void> _salva() async {
     if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Controlla i campi obbligatori (es. Descrizione / Titolo).')),
+        const SnackBar(content: Text('Inserisci un titolo per la scadenza.')),
       );
       return;
     }
@@ -499,6 +560,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
 
     try {
       final importo = _parseImportoNullable();
+      final notePulite = _noteCtrl.text.trim();
       final isRicorrente = _periodicita != 'Una tantum';
       final count = isRicorrente ? _calcolaNumeroOccorrenze() : 1;
       final serieId = isRicorrente ? 'serie_${DateTime.now().millisecondsSinceEpoch}' : null;
@@ -530,6 +592,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
           synced: false,
           imagePath: _imagePath,
           allegatoPath: _allegatoPath,
+          note: notePulite.isEmpty ? null : notePulite,
         );
         final id = await DatabaseHelper.instance.insertScadenza(s);
         await AlarmService.instance.scheduleAlarmForScadenza(s.copyWith(id: id));
@@ -545,248 +608,113 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     }
   }
 
+  Widget _buildAccordionSection({
+    required IconData icon,
+    required String title,
+    required bool isOpen,
+    required VoidCallback onToggle,
+    required Widget child,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onToggle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(
+                children: [
+                  Icon(icon, color: const Color(0xFF1565C0), size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    isOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                    color: Colors.black87,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isOpen) ...[
+            Divider(height: 1, color: Colors.grey.shade200),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: child,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final df = DateFormat('dd/MM/yyyy');
     final isRicorrente = _periodicita != 'Una tantum';
     final totOccorrenzeCalcolate = _calcolaNumeroOccorrenze();
-    final hasImage = _imagePath != null && _imagePath!.isNotEmpty;
     final hasAllegato = _allegatoPath != null && _allegatoPath!.isNotEmpty;
     final nomeAllegato = hasAllegato ? _allegatoPath!.split(RegExp(r'[/\\]')).last : '';
 
+    final catItems = <String>{
+      ..._categorie,
+      if (_categoria != null && _categoria!.trim().isNotEmpty) _categoria!.trim(),
+    }.toList();
+
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: const OneAppTopHeader(subtitle: 'Nuova Scadenza'),
+      appBar: const OneAppTopHeader(subtitle: 'Nuova scadenza'),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
+            Center(child: _buildHeaderAvatarBadge()),
+            const SizedBox(height: 14),
+            const Text(
+              'Titolo',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.black87),
+            ),
+            const SizedBox(height: 6),
             TextFormField(
               controller: _titoloCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Descrizione / Titolo',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                hintText: 'Es. Bolletta luce',
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
               ),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Inserisci un titolo' : null,
             ),
             const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: Row(
-                children: [
-                  _buildAnteprimaMiniatura(),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Immagine attività (opzionale)',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          hasImage
-                              ? 'Riadattata nella lista al posto della sveglia'
-                              : 'Se non scelta, resta la sveglia di default',
-                          style: const TextStyle(fontSize: 12, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _mostraOpzioniImmagine,
-                    icon: const Icon(Icons.image_outlined, size: 18),
-                    label: Text(hasImage ? 'Cambia' : 'Allega'),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.attach_file, color: kAppPrimary),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Allegato attività (PDF, PNG, Word, Excel, TXT, HTML)',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                        Text(
-                          hasAllegato ? nomeAllegato : 'Nessun file allegato (opzionale)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _scegliAllegato,
-                    icon: const Icon(Icons.upload_file, size: 18),
-                    label: Text(hasAllegato ? 'Cambia' : 'Allega file'),
-                  ),
-                  if (hasAllegato)
-                    IconButton(
-                      icon: const Icon(Icons.close, color: kAppDanger, size: 20),
-                      tooltip: 'Rimuovi allegato',
-                      onPressed: () => setState(() => _allegatoPath = null),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Categoria', style: TextStyle(fontWeight: FontWeight.bold)),
-                TextButton.icon(
-                  onPressed: _aggiungiCategoria,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Nuova Categoria'),
-                ),
-              ],
+            const Text(
+              'Data di scadenza',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.black87),
             ),
             const SizedBox(height: 6),
-            if (_categorie.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Nessuna categoria presente.',
-                        style: TextStyle(color: Colors.black87),
-                      ),
-                    ),
-                    ElevatedButton(
-                      onPressed: _aggiungiCategoria,
-                      child: const Text('Crea'),
-                    ),
-                  ],
-                ),
-              )
-            else
-              DropdownButtonFormField<String>(
-                value: _categorie.contains(_categoria) ? _categoria : _categorie.first,
-                decoration: const InputDecoration(
-                  labelText: 'Seleziona categoria',
-                  border: OutlineInputBorder(),
-                ),
-                items: _categorie.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Seleziona una categoria' : null,
-                onChanged: (val) {
-                  if (val == null) return;
-                  setState(() => _categoria = val);
-                },
-              ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _importoCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Importo (€) - opzionale',
-                prefixText: '€ ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SwitchListTile(
-              title: const Text('È un incasso (Entrata)'),
-              activeColor: kAppPrimary,
-              value: _isEntrata,
-              onChanged: (v) => setState(() => _isEntrata = v),
-            ),
-            const SizedBox(height: 8),
-            const Text('Periodicità', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _periodicitaList.map((p) {
-                final sel = _periodicita == p;
-                return ChoiceChip(
-                  label: Text(p),
-                  selected: sel,
-                  selectedColor: kAppPrimary,
-                  labelStyle: TextStyle(color: sel ? Colors.white : Colors.black87),
-                  onSelected: (_) => setState(() => _periodicita = p),
-                );
-              }).toList(),
-            ),
-            if (isRicorrente) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: kAppAccentSoft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Occorrenze da generare:',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        DropdownButton<String>(
-                          value: _selectedOccorrenzaId,
-                          items: _occorrenzaOptions
-                              .map(
-                                (opt) => DropdownMenuItem(
-                                  value: opt.id,
-                                  child: Text(opt.label),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setState(() => _selectedOccorrenzaId = v);
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Verranno generate $totOccorrenzeCalcolate occorrenze',
-                      style: const TextStyle(fontSize: 12, color: Colors.black54),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: Colors.grey.shade400),
-              ),
-              leading: const Icon(Icons.calendar_today, color: kAppPrimary),
-              title: const Text('Data Scadenza'),
-              subtitle: Text(df.format(_dataScadenza)),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
               onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
@@ -796,97 +724,258 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
                 );
                 if (picked != null) setState(() => _dataScadenza = picked);
               },
-            ),
-            const SizedBox(height: 18),
-            const Text('Doppia Sveglia / Alert', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('1. Promemoria anticipato'),
-              subtitle: const Text("Avvisa prima della scadenza dell'evento"),
-              activeColor: kAppPrimary,
-              value: _svegliaAnticipoAttiva,
-              onChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
-            ),
-            if (_svegliaAnticipoAttiva) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 decoration: BoxDecoration(
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.grey.shade400),
+                  border: Border.all(color: Colors.grey.shade300),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.notifications_active_outlined, color: kAppPrimary),
-                        SizedBox(width: 12),
-                        Text('Anticipo alert'),
-                      ],
-                    ),
-                    DropdownButton<int>(
-                      underline: const SizedBox.shrink(),
-                      value: _minutiAnticipoSveglia,
-                      items: _anticipoOptions
-                          .map((o) => DropdownMenuItem(value: o.minuti, child: Text(o.label)))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _minutiAnticipoSveglia = v);
-                      },
+                    const Icon(Icons.calendar_today_outlined, color: Color(0xFF1565C0), size: 20),
+                    const SizedBox(width: 12),
+                    Text(
+                      df.format(_dataScadenza),
+                      style: const TextStyle(fontSize: 15.5, color: Colors.black87),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-            ],
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('2. Sveglia alla scadenza'),
-              subtitle: const Text("Suona nel giorno e all'orario dell'evento"),
-              activeColor: kAppPrimary,
-              value: _svegliaAttiva,
-              onChanged: (v) => setState(() => _svegliaAttiva = v),
             ),
-            if (_svegliaAttiva || _svegliaAnticipoAttiva) ...[
-              const SizedBox(height: 4),
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: Colors.grey.shade400),
-                ),
-                leading: const Icon(Icons.alarm, color: kAppPrimary),
-                title: const Text('Orario evento / sveglia principale'),
-                subtitle: Text(_formatTime(_oraSveglia)),
-                onTap: () async {
-                  final picked = await showTimePicker(
-                    context: context,
-                    initialTime: _oraSveglia,
-                  );
-                  if (picked != null) setState(() => _oraSveglia = picked);
-                },
-              ),
-            ],
             const SizedBox(height: 14),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Categoria',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.black87),
+                  ),
+                ),
+                InkWell(
+                  onTap: _aggiungiCategoria,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      '+ Nuova',
+                      style: TextStyle(color: Color(0xFF1565C0), fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: _gestisciCategorie,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      'Gestisci',
+                      style: TextStyle(color: Colors.black54, fontWeight: FontWeight.w500, fontSize: 13),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<String>(
+              value: catItems.contains(_categoria)
+                  ? _categoria
+                  : (catItems.isNotEmpty ? catItems.first : null),
+              decoration: InputDecoration(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+              ),
+              items: catItems.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _categoria = v);
+              },
+            ),
+            const SizedBox(height: 16),
+            _buildAccordionSection(
+              icon: Icons.notifications_none,
+              title: 'Ripetizione',
+              isOpen: _ripetizioneAperta,
+              onToggle: () => setState(() => _ripetizioneAperta = !_ripetizioneAperta),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _periodicitaList.map((per) {
+                      final sel = _periodicita == per;
+                      return ChoiceChip(
+                        label: Text(per),
+                        selected: sel,
+                        selectedColor: kAppPrimary,
+                        labelStyle: TextStyle(color: sel ? Colors.white : Colors.black87),
+                        onSelected: (_) => setState(() => _periodicita = per),
+                      );
+                    }).toList(),
+                  ),
+                  if (isRicorrente) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: kAppAccentSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Occorrenze ($totOccorrenzeCalcolate):'),
+                          DropdownButton<String>(
+                            value: _selectedOccorrenzaId,
+                            items: _occorrenzaOptions
+                                .map((o) => DropdownMenuItem(value: o.id, child: Text(o.label)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _selectedOccorrenzaId = v);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Promemoria anticipato'),
+                    activeColor: kAppPrimary,
+                    value: _svegliaAnticipoAttiva,
+                    onChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
+                  ),
+                  if (_svegliaAnticipoAttiva)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Anticipo'),
+                        DropdownButton<int>(
+                          value: _minutiAnticipoSveglia,
+                          items: _anticipoOptions
+                              .map((o) => DropdownMenuItem(value: o.minuti, child: Text(o.label)))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setState(() => _minutiAnticipoSveglia = v);
+                          },
+                        ),
+                      ],
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Sveglia alla scadenza'),
+                    activeColor: kAppPrimary,
+                    value: _svegliaAttiva,
+                    onChanged: (v) => setState(() => _svegliaAttiva = v),
+                  ),
+                  if (_svegliaAttiva || _svegliaAnticipoAttiva)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.alarm, color: kAppPrimary),
+                      title: const Text('Orario sveglia'),
+                      subtitle: Text(_formatTime(_oraSveglia)),
+                      onTap: () async {
+                        final picked = await showTimePicker(
+                          context: context,
+                          initialTime: _oraSveglia,
+                        );
+                        if (picked != null) setState(() => _oraSveglia = picked);
+                      },
+                    ),
+                ],
+              ),
+            ),
+            _buildAccordionSection(
+              icon: Icons.attach_file,
+              title: 'Allegati',
+              isOpen: _allegatiAperti,
+              onToggle: () => setState(() => _allegatiAperti = !_allegatiAperti),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      hasAllegato ? nomeAllegato : 'Nessun file allegato (PDF, PNG, Word, Excel, TXT, HTML)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _scegliAllegato,
+                    icon: const Icon(Icons.upload_file, size: 18),
+                    label: Text(hasAllegato ? 'Cambia' : 'Allega'),
+                  ),
+                  if (hasAllegato)
+                    IconButton(
+                      icon: const Icon(Icons.close, color: kAppDanger, size: 20),
+                      onPressed: () => setState(() => _allegatoPath = null),
+                    ),
+                ],
+              ),
+            ),
+            _buildAccordionSection(
+              icon: Icons.euro,
+              title: 'Importo',
+              isOpen: _importoAperto,
+              onToggle: () => setState(() => _importoAperto = !_importoAperto),
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: _importoCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Importo (€) - opzionale',
+                      prefixText: '€ ',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('È un incasso (Entrata)'),
+                    activeColor: kAppPrimary,
+                    value: _isEntrata,
+                    onChanged: (v) => setState(() => _isEntrata = v),
+                  ),
+                ],
+              ),
+            ),
+            _buildAccordionSection(
+              icon: Icons.description_outlined,
+              title: 'Note',
+              isOpen: _noteAperte,
+              onToggle: () => setState(() => _noteAperte = !_noteAperte),
+              child: TextFormField(
+                controller: _noteCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  hintText: 'Aggiungi note o dettagli aggiuntivi (opzionale)...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             SafeArea(
               top: false,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(context).viewPadding.bottom + 8,
-                ),
-                child: SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: kAppPrimary,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: _salva,
-                    icon: const Icon(Icons.check),
-                    label: const Text(
-                      'Salva Scadenza',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
+              child: SizedBox(
+                height: 52,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1565C0),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                  ),
+                  onPressed: _salva,
+                  icon: const Icon(Icons.check),
+                  label: const Text(
+                    'Salva scadenza',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),

@@ -22,7 +22,6 @@ class AlarmService {
       await _plugin.initialize(initSettings);
       _initialized = true;
     } catch (_) {
-      // Non blocca il salvataggio su database se il plugin notifiche non è inizializzato su desktop/emulatore
       _initialized = false;
     }
   }
@@ -80,9 +79,7 @@ class AlarmService {
           );
         }
       }
-    } catch (_) {
-      // Ignora errori del plugin notifiche affinché il salvataggio della scadenza vada sempre a buon fine
-    }
+    } catch (_) {}
   }
 
   Future<void> cancelAlarmForScadenza(int scadenzaId) async {
@@ -90,9 +87,7 @@ class AlarmService {
     try {
       await _plugin.cancel(_notificationIdFor(scadenzaId, anticipo: false));
       await _plugin.cancel(_notificationIdFor(scadenzaId, anticipo: true));
-    } catch (_) {
-      // Ignora errori del plugin notifiche
-    }
+    } catch (_) {}
   }
 
   Future<void> syncAllAlarmsFromDb() async {
