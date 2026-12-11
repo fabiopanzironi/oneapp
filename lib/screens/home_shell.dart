@@ -51,7 +51,6 @@ class _SqlCylinderPainter extends CustomPainter {
     final midY = h * 0.50;
     final botY = h * 0.76;
 
-    // Cilindro superiore e inferiore (forma classica database / SQL)
     canvas.drawOval(
       Rect.fromCenter(center: Offset(cx, topY), width: rx * 2, height: ry * 2),
       paint,
@@ -60,13 +59,11 @@ class _SqlCylinderPainter extends CustomPainter {
     canvas.drawLine(Offset(left, topY), Offset(left, botY), paint);
     canvas.drawLine(Offset(right, topY), Offset(right, botY), paint);
 
-    // Fascia centrale curva
     final midArc = Path()
       ..moveTo(left, midY)
       ..quadraticBezierTo(cx, midY + ry * 1.35, right, midY);
     canvas.drawPath(midArc, paint);
 
-    // Base inferiore curva
     final botArc = Path()
       ..moveTo(left, botY)
       ..quadraticBezierTo(cx, botY + ry * 1.35, right, botY);

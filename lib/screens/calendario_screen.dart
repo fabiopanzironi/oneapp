@@ -9,7 +9,7 @@ import '../widgets/oneapp_top_header.dart';
 import 'modifica_scadenza_screen.dart';
 import 'nuova_scadenza_screen.dart';
 
-enum _ModalitaCalendario { lista, google, anno }
+enum _ModalitaCalendario { lista, calendario, anno }
 
 class CalendarioScreen extends StatefulWidget {
   final VoidCallback? onOpenDatabase;
@@ -27,7 +27,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   List<Scadenza> _scadenze = [];
   bool _loading = true;
 
-  _ModalitaCalendario _modalita = _ModalitaCalendario.google;
+  _ModalitaCalendario _modalita = _ModalitaCalendario.calendario;
   DateTime _meseCorrente = DateTime(DateTime.now().year, DateTime.now().month, 1);
   int _annoCorrente = DateTime.now().year;
   DateTime _giornoSelezionato = DateTime(
@@ -156,15 +156,6 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     });
   }
 
-  void _vaiAdOggi() {
-    final oggi = DateTime.now();
-    setState(() {
-      _annoCorrente = oggi.year;
-      _meseCorrente = DateTime(oggi.year, oggi.month, 1);
-      _giornoSelezionato = DateTime(oggi.year, oggi.month, oggi.day);
-    });
-  }
-
   Future<void> _apriModifica(Scadenza s) async {
     final updated = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -259,7 +250,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                   Expanded(
                     child: switch (_modalita) {
                       _ModalitaCalendario.lista => _buildVistaLista(),
-                      _ModalitaCalendario.google => _buildVistaMeseGoogle(),
+                      _ModalitaCalendario.calendario => _buildVistaMeseGoogle(),
                       _ModalitaCalendario.anno => _buildVistaAnnoGoogle(),
                     },
                   ),
@@ -270,8 +261,13 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   Widget _buildSelettoreVista() {
+    const tabTextStyle = TextStyle(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+    );
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
@@ -281,39 +277,50 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
           Expanded(
             child: SegmentedButton<_ModalitaCalendario>(
               showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                visualDensity: VisualDensity.compact,
+                textStyle: tabTextStyle,
+              ),
               segments: const [
                 ButtonSegment<_ModalitaCalendario>(
                   value: _ModalitaCalendario.lista,
-                  label: Text('Lista'),
-                  icon: Icon(Icons.view_agenda_outlined, size: 17),
+                  label: Text(
+                    'Lista',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: tabTextStyle,
+                  ),
+                  icon: Icon(Icons.view_agenda_outlined, size: 15),
                 ),
                 ButtonSegment<_ModalitaCalendario>(
-                  value: _ModalitaCalendario.google,
-                  label: Text('Google Cal'),
-                  icon: Icon(Icons.calendar_view_month, size: 17),
+                  value: _ModalitaCalendario.calendario,
+                  label: Text(
+                    'Calendario',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: tabTextStyle,
+                  ),
+                  icon: Icon(Icons.calendar_view_month, size: 15),
                 ),
                 ButtonSegment<_ModalitaCalendario>(
                   value: _ModalitaCalendario.anno,
-                  label: Text('Anno'),
-                  icon: Icon(Icons.calendar_today, size: 17),
+                  label: Text(
+                    'Anno',
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: tabTextStyle,
+                  ),
+                  icon: Icon(Icons.calendar_today, size: 15),
                 ),
               ],
               selected: {_modalita},
               onSelectionChanged: (sel) {
                 setState(() => _modalita = sel.first);
               },
-            ),
-          ),
-          const SizedBox(width: 6),
-          Container(
-            decoration: BoxDecoration(
-              color: kAppAccentSoft,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: IconButton(
-              onPressed: _vaiAdOggi,
-              icon: const Icon(Icons.today, size: 20, color: kAppPrimary),
-              tooltip: 'Vai a oggi',
             ),
           ),
         ],
@@ -679,7 +686,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                   setState(() {
                     _meseCorrente = DateTime(_annoCorrente, mese, 1);
                     _giornoSelezionato = DateTime(_annoCorrente, mese, 1);
-                    _modalita = _ModalitaCalendario.google;
+                    _modalita = _ModalitaCalendario.calendario;
                   });
                 },
                 child: Container(
@@ -803,7 +810,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
             setState(() {
               _meseCorrente = DateTime(anno, mese, 1);
               _giornoSelezionato = dataCella;
-              _modalita = _ModalitaCalendario.google;
+              _modalita = _ModalitaCalendario.calendario;
             });
           },
           child: Container(
