@@ -1,173 +1,175 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../main.dart';
+import '../screens/sync_lan_screen.dart';
 
-class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
-  final String? subtitle;
-  final List<Widget>? actions;
-  final Widget? leading;
+class _SqlCylinderIcon extends StatelessWidget {
+  final Color color;
+  final double size;
 
-  const OneAppTopHeader({
-    super.key,
-    this.subtitle,
-    this.actions,
-    this.leading,
+  const _SqlCylinderIcon({
+    required this.color,
+    this.size = 22,
   });
 
   @override
-  Size get preferredSize => const Size.fromHeight(68);
-
-  static Widget buildBrandMark({String? subtitle}) {
-    Widget logoWidget;
-    if (!kIsWeb && File('assets/logo.png').existsSync()) {
-      logoWidget = ClipRRect(
-        borderRadius: BorderRadius.circular(11),
-        child: Image.file(
-          File('assets/logo.png'),
-          width: 40,
-          height: 40,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _fallbackOneStarBadge(),
-        ),
-      );
-    } else {
-      logoWidget = Image.asset(
-        'assets/logo.png',
-        width: 40,
-        height: 40,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _fallbackOneStarBadge(),
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(11),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.08),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
-            child: logoWidget,
-          ),
-        ),
-        const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text(
-              'OneApp',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.5,
-                color: Color(0xFF1F1F1F),
-                height: 1.05,
-              ),
-            ),
-            if (subtitle != null && subtitle.isNotEmpty)
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black54,
-                  height: 1.2,
-                ),
-              ),
-          ],
-        ),
-      ],
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size(size, size),
+      painter: _SqlCylinderPainter(color: color),
     );
   }
+}
 
-  static Widget _fallbackOneStarBadge() {
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: const Color(0xFF9E0B2B),
-        borderRadius: BorderRadius.circular(11),
-      ),
-      child: Center(
-        child: Container(
-          width: 22,
-          height: 22,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 3.8),
-          ),
-        ),
-      ),
+class _SqlCylinderPainter extends CustomPainter {
+  final Color color;
+
+  const _SqlCylinderPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final strokeW = (w * 0.085).clamp(1.6, 2.4);
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final left = w * 0.20;
+    final right = w * 0.80;
+    final cx = w * 0.50;
+    final rx = (right - left) / 2;
+    final ry = h * 0.10;
+
+    final topY = h * 0.24;
+    final midY = h * 0.50;
+    final botY = h * 0.76;
+
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(cx, topY), width: rx * 2, height: ry * 2),
+      paint,
     );
+
+    canvas.drawLine(Offset(left, topY), Offset(left, botY), paint);
+    canvas.drawLine(Offset(right, topY), Offset(right, botY), paint);
+
+    final midArc = Path()
+      ..moveTo(left, midY)
+      ..quadraticBezierTo(cx, midY + ry * 1.35, right, midY);
+    canvas.drawPath(midArc, paint);
+
+    final botArc = Path()
+      ..moveTo(left, botY)
+      ..quadraticBezierTo(cx, botY + ry * 1.35, right, botY);
+    canvas.drawPath(botArc, paint);
   }
 
   @override
+  bool shouldRepaint(covariant _SqlCylinderPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _OneAppBrandLogo extends StatelessWidget {
+  const _OneAppBrandLogo();
+
+  @override
   Widget build(BuildContext context) {
-    return AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: const Color(0xFF1F1F1F),
-      elevation: 0,
-      scrolledUnderElevation: 1,
-      toolbarHeight: 68,
-      leading: leading,
-      automaticallyImplyLeading: leading == null,
-      titleSpacing: leading == null ? 16 : 4,
-      title: buildBrandMark(subtitle: subtitle),
-      actions: actions,
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(1),
-        child: Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
+    return Image.asset(
+      'assets/03_occhiolino.png',
+      width: 28,
+      height: 28,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => Image.asset(
+        'assets/03_occhiolino',
+        width: 28,
+        height: 28,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => const Icon(
+          Icons.apps,
+          color: kAppPrimary,
+          size: 24,
+        ),
       ),
     );
   }
 }
 
-class OneAppTopBanner extends StatelessWidget {
-  final String? subtitle;
+class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
+  final String subtitle;
   final List<Widget>? actions;
+  final VoidCallback? onOpenDatabase;
 
-  const OneAppTopBanner({
+  const OneAppTopHeader({
     super.key,
-    this.subtitle,
+    this.subtitle = 'Dashboard',
     this.actions,
+    this.onOpenDatabase,
   });
 
   @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    final customActions = actions ?? const <Widget>[];
+    final hasCustomAction = customActions.isNotEmpty;
+
+    return AppBar(
+      backgroundColor: Colors.white,
+      foregroundColor: kAppPrimary,
+      surfaceTintColor: Colors.white,
+      elevation: 0,
+      titleSpacing: 16,
+      title: Row(
         children: [
-          SafeArea(
-            bottom: false,
-            child: Container(
-              height: 64,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  OneAppTopHeader.buildBrandMark(subtitle: subtitle),
-                  const Spacer(),
-                  if (actions != null) ...actions!,
-                ],
+          const _OneAppBrandLogo(),
+          const SizedBox(width: 8),
+          const Text(
+            'OneApp',
+            style: TextStyle(
+              color: kAppPrimary,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.grey.shade300),
+            ),
+            child: Text(
+              subtitle,
+              style: const TextStyle(
+                color: Colors.black87,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
-          Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
         ],
       ),
+      actions: [
+        if (!hasCustomAction)
+          IconButton(
+            icon: const _SqlCylinderIcon(color: kAppPrimary, size: 22),
+            tooltip: 'Database',
+            onPressed: onOpenDatabase ??
+                () async {
+                  await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => const SyncLanScreen(),
+                    ),
+                  );
+                },
+          ),
+        ...customActions,
+      ],
     );
   }
 }

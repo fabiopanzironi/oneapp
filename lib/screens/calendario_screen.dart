@@ -231,14 +231,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
         subtitle: 'Calendario',
-        actions: [
-          if (widget.onOpenDatabase != null)
-            IconButton(
-              icon: const Icon(Icons.storage),
-              tooltip: 'Database SQL',
-              onPressed: widget.onOpenDatabase,
-            ),
-        ],
+        onOpenDatabase: widget.onOpenDatabase,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: kAppPrimary))
