@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'screens/home_shell.dart';
 import 'services/alarm_service.dart';
 
@@ -9,6 +10,7 @@ const Color kAppAccentGold = Color(0xFFF5B800);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('it_IT');
   await AlarmService.instance.init();
   await AlarmService.instance.syncAllAlarmsFromDb();
   runApp(const OneApp());
