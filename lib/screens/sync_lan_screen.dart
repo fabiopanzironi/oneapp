@@ -364,20 +364,23 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
       );
     }
 
-    return Image.asset(
-      'assets/03_occhiolino.png',
-      width: 32,
-      height: 32,
-      fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => Image.asset(
-        'assets/03_occhiolino',
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.asset(
+        'assets/logo.png',
         width: 32,
         height: 32,
         fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => const Icon(
-          Icons.check_circle,
-          color: Color(0xFF2E7D32),
-          size: 28,
+        errorBuilder: (_, __, ___) => Image.asset(
+          'assets/logo',
+          width: 32,
+          height: 32,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.check_circle,
+            color: Color(0xFF2E7D32),
+            size: 28,
+          ),
         ),
       ),
     );

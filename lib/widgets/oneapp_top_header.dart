@@ -77,20 +77,23 @@ class _OneAppBrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/03_occhiolino.png',
-      width: 28,
-      height: 28,
-      fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => Image.asset(
-        'assets/03_occhiolino',
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.asset(
+        'assets/logo.png',
         width: 28,
         height: 28,
         fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => const Icon(
-          Icons.apps,
-          color: kAppPrimary,
-          size: 24,
+        errorBuilder: (_, __, ___) => Image.asset(
+          'assets/logo',
+          width: 28,
+          height: 28,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const Icon(
+            Icons.apps,
+            color: kAppPrimary,
+            size: 24,
+          ),
         ),
       ),
     );
@@ -122,33 +125,42 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
       foregroundColor: kAppPrimary,
       surfaceTintColor: Colors.white,
       elevation: 0,
-      titleSpacing: 16,
+      titleSpacing: 8,
       title: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           const _OneAppBrandLogo(),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           const Text(
             'OneApp',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.clip,
             style: TextStyle(
               color: kAppPrimary,
               fontWeight: FontWeight.bold,
-              fontSize: 18,
+              fontSize: 16,
             ),
           ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: Text(
-              subtitle,
-              style: const TextStyle(
-                color: Colors.black87,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+          const SizedBox(width: 6),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Text(
+                subtitle,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.black87,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),
