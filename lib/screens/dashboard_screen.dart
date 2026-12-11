@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../main.dart';
 import '../models/scadenza.dart';
-import '../services/alarm_service.dart';
 import '../services/category_service.dart';
 import '../services/database_helper.dart';
 import '../widgets/oneapp_top_header.dart';
@@ -172,36 +171,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Future<void> _eliminaAttivitaConConferma(Scadenza s) async {
-    if (s.id == null) return;
-    final conferma = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Conferma eliminazione'),
-        content: Text('Vuoi davvero eliminare l\'attività "${s.titolo}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annulla'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: kAppDanger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Elimina'),
-          ),
-        ],
-      ),
-    );
-    if (conferma != true) return;
-
-    await DatabaseHelper.instance.deleteScadenza(s.id!);
-    await AlarmService.instance.cancelAlarmForScadenza(s.id!);
-    await _loadData();
-  }
-
   Future<void> _modificaScadenza(Scadenza s) async {
     final updated = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => ModificaScadenzaScreen(scadenza: s)),
@@ -209,13 +178,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (updated == true) {
       await _loadData();
     }
-  }
-
-  Future<void> _toggleEseguito(Scadenza s) async {
-    final updated = s.copyWith(eseguita: !s.eseguita);
-    await DatabaseHelper.instance.updateScadenza(updated);
-    await AlarmService.instance.scheduleAlarmForScadenza(updated);
-    await _loadData();
   }
 
   String _testoImportoChiaro(Scadenza s) {
@@ -250,8 +212,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onPressed: _gestisciCategorie,
           ),
           IconButton(
-            icon: const Icon(Icons.sync),
-            tooltip: 'Sincronizzazione / Invio DB',
+            icon: const Icon(Icons.storage),
+            tooltip: 'Database / Importa & Esporta DB',
             onPressed: widget.onOpenSync,
           ),
         ],
@@ -469,72 +431,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
         borderRadius: BorderRadius.circular(18),
         onTap: () => _modificaScadenza(s),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  _leadingScadenza(s),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          s.titolo,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.black87,
-                            decoration: (s.eseguita || !s.attiva) ? TextDecoration.lineThrough : null,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          infoEstesa,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Divider(height: 1, thickness: 1, color: Colors.grey.shade200),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (s.id != null)
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, color: kAppDanger, size: 22),
-                      tooltip: 'Elimina attività',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _eliminaAttivitaConConferma(s),
-                    ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: s.eseguita ? Colors.grey.shade300 : _bluNonScaduta,
-                      foregroundColor: s.eseguita ? Colors.black87 : Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: () => _toggleEseguito(s),
-                    child: Text(
-                      s.eseguita ? 'Riapri' : 'Esegui',
+              _leadingScadenza(s),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.titolo,
                       maxLines: 1,
-                      softWrap: false,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.black87,
+                        decoration: (s.eseguita || !s.attiva) ? TextDecoration.lineThrough : null,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      infoEstesa,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

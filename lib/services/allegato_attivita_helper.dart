@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -25,12 +26,13 @@ class AllegatoAttivitaHelper {
   static Future<String?> scegliESalvaAllegato({BuildContext? context}) async {
     if (kIsWeb) {
       throw UnsupportedError(
-        'La selezione file locali su Web non è disponibile senza file_picker.',
+        'La selezione file locali su Web non è supportata.',
       );
     }
 
+    String scelta = 'file';
     if (context != null && context.mounted) {
-      final scelta = await showModalBottomSheet<String>(
+      final res = await showModalBottomSheet<String>(
         context: context,
         backgroundColor: Colors.white,
         builder: (ctx) => SafeArea(
@@ -38,110 +40,75 @@ class AllegatoAttivitaHelper {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.image_outlined),
-                title: const Text('Seleziona immagine / scansione (PNG / JPG)'),
-                onTap: () => Navigator.pop(ctx, 'image'),
+                leading: const Icon(Icons.attach_file, color: Color(0xFF1565C0)),
+                title: const Text('Scegli documento o file (PDF, Word, Excel, TXT, HTML, Immagini)'),
+                subtitle: const Text('Apre il selettore file del dispositivo'),
+                onTap: () => Navigator.pop(ctx, 'file'),
               ),
               ListTile(
-                leading: const Icon(Icons.folder_open),
-                title: const Text('Sfoglia file dalla cartella documenti/download'),
-                onTap: () => Navigator.pop(ctx, 'browse'),
+                leading: const Icon(Icons.image_outlined, color: Color(0xFF1565C0)),
+                title: const Text('Scegli immagine da Galleria (PNG / JPG)'),
+                onTap: () => Navigator.pop(ctx, 'image'),
               ),
             ],
           ),
         ),
       );
-
-      if (scelta == null) return null;
-
-      if (scelta == 'image') {
-        final picker = ImagePicker();
-        final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 100);
-        if (picked == null) return null;
-        return _copiaInCartellaAllegati(File(picked.path), p.basename(picked.path));
-      }
+      if (res == null) return null;
+      scelta = res;
     }
 
-    final docsDir = await getApplicationDocumentsDirectory();
-    final searchDirs = <Directory>[
-      docsDir,
-    ];
-    if (Platform.isWindows) {
-      final userProfile = Platform.environment['USERPROFILE'];
-      if (userProfile != null && userProfile.isNotEmpty) {
-        searchDirs.addAll([
-          Directory(p.join(userProfile, 'Downloads')),
-          Directory(p.join(userProfile, 'Documents')),
-          Directory(p.join(userProfile, 'Desktop')),
-        ]);
-      }
+    if (scelta == 'image') {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 100);
+      if (picked == null) return null;
+      return _copiaInCartellaAllegati(File(picked.path), p.basename(picked.path));
     }
 
-    final candidati = <File>[];
-    for (final dir in searchDirs) {
-      if (!await dir.exists()) continue;
-      await for (final entity in dir.list(followLinks: false)) {
-        if (entity is! File) continue;
-        final ext = p.extension(entity.path).replaceAll('.', '').toLowerCase();
-        if (estensioniConsentite.contains(ext)) {
-          candidati.add(entity);
-        }
-      }
-    }
-
-    candidati.sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-    final recenti = candidati.take(25).toList();
-
-    if (context == null || !context.mounted) {
-      if (recenti.isEmpty) return null;
-      return _copiaInCartellaAllegati(recenti.first, p.basename(recenti.first.path));
-    }
-
-    final fileScelto = await showDialog<File>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Seleziona file da allegare'),
-        content: SizedBox(
-          width: 420,
-          height: 320,
-          child: recenti.isEmpty
-              ? const Center(
-                  child: Text(
-                    'Nessun file compatibile trovato in Documenti, Download o Desktop.\n'
-                    'Puoi usare "Seleziona immagine / scansione (PNG / JPG)".',
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: recenti.length,
-                  itemBuilder: (_, i) {
-                    final f = recenti[i];
-                    final nome = p.basename(f.path);
-                    return ListTile(
-                      leading: const Icon(Icons.insert_drive_file_outlined),
-                      title: Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                        p.dirname(f.path),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      onTap: () => Navigator.pop(ctx, f),
-                    );
-                  },
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annulla'),
-          ),
-        ],
-      ),
+    // Usa il selettore file nativo per PDF, DOC, DOCX, XLS, XLSX, TXT, HTML, PNG, JPG
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: estensioniConsentite,
+      allowMultiple: false,
+      withData: true,
     );
 
-    if (fileScelto == null) return null;
-    return _copiaInCartellaAllegati(fileScelto, p.basename(fileScelto.path));
+    if (result == null || result.files.isEmpty) return null;
+    final pickedFile = result.files.single;
+    final originalName = pickedFile.name;
+
+    if (pickedFile.path != null && pickedFile.path!.isNotEmpty) {
+      final src = File(pickedFile.path!);
+      if (await src.exists()) {
+        return _copiaInCartellaAllegati(src, originalName);
+      }
+    }
+
+    // Fallback nel caso Android/cloud provider restituisca i byte in memoria senza path diretto
+    if (pickedFile.bytes != null && pickedFile.bytes!.isNotEmpty) {
+      return _salvaBytesInCartellaAllegati(pickedFile.bytes!, originalName);
+    }
+
+    throw FileSystemException('Impossibile leggere il file selezionato', originalName);
+  }
+
+  static Future<String> _salvaBytesInCartellaAllegati(
+    Uint8List bytes,
+    String originalName,
+  ) async {
+    final ext = p.extension(originalName).replaceAll('.', '').toLowerCase();
+    if (!estensioniConsentite.contains(ext)) {
+      throw FormatException(
+        'Formato non supportato (.$ext). Ammessi: PDF, PNG, JPG, Word, Excel, TXT, HTML.',
+      );
+    }
+    final destPath = await _buildDestPath(originalName, ext);
+    final destFile = File(destPath);
+    await destFile.writeAsBytes(bytes, flush: true);
+    if (!await destFile.exists()) {
+      throw FileSystemException('Salvataggio allegato non riuscito', destPath);
+    }
+    return destPath;
   }
 
   static Future<String> _copiaInCartellaAllegati(File srcFile, String originalName) async {
@@ -151,6 +118,15 @@ class AllegatoAttivitaHelper {
         'Formato non supportato (.$ext). Ammessi: PDF, PNG, JPG, Word, Excel, TXT, HTML.',
       );
     }
+    final destPath = await _buildDestPath(originalName, ext);
+    final copied = await srcFile.copy(destPath);
+    if (!await copied.exists()) {
+      throw FileSystemException('Copia allegato non riuscita', destPath);
+    }
+    return copied.path;
+  }
+
+  static Future<String> _buildDestPath(String originalName, String ext) async {
     final docsDir = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(docsDir.path, 'allegati_attivita'));
     if (!await dir.exists()) {
@@ -159,11 +135,22 @@ class AllegatoAttivitaHelper {
     final safeBase = p
         .basenameWithoutExtension(originalName)
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final destPath = p.join(
+    return p.join(
       dir.path,
       '${DateTime.now().millisecondsSinceEpoch}_$safeBase.$ext',
     );
-    await srcFile.copy(destPath);
-    return destPath;
+  }
+
+  static Future<String?> risolviPercorsoAllegato(String? rawPath) async {
+    if (kIsWeb || rawPath == null || rawPath.trim().isEmpty) return null;
+    final direct = File(rawPath.trim());
+    if (await direct.exists()) return direct.path;
+
+    final fileName = p.basename(rawPath.trim());
+    if (fileName.isEmpty) return null;
+    final docsDir = await getApplicationDocumentsDirectory();
+    final candidate = File(p.join(docsDir.path, 'allegati_attivita', fileName));
+    if (await candidate.exists()) return candidate.path;
+    return null;
   }
 }

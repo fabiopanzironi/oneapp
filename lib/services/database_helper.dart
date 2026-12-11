@@ -7,6 +7,34 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../models/fedelta_card.dart';
 import '../models/scadenza.dart';
 
+class DbSchemaCheckResult {
+  final bool structureMatches;
+  final List<String> differences;
+  final int externalScadenzeCount;
+  final int externalCardsCount;
+  final int externalCategorieCount;
+
+  const DbSchemaCheckResult({
+    required this.structureMatches,
+    required this.differences,
+    required this.externalScadenzeCount,
+    required this.externalCardsCount,
+    required this.externalCategorieCount,
+  });
+}
+
+class DbImportResult {
+  final int scadenzeImported;
+  final int cardsImported;
+  final int categorieImported;
+
+  const DbImportResult({
+    required this.scadenzeImported,
+    required this.cardsImported,
+    required this.categorieImported,
+  });
+}
+
 class DatabaseHelper {
   DatabaseHelper._();
   static final DatabaseHelper instance = DatabaseHelper._();
@@ -22,11 +50,15 @@ class DatabaseHelper {
     return _db!;
   }
 
-  Future<Database> _initDb() async {
+  void _ensureFfiInitialized() {
     if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
+  }
+
+  Future<Database> _initDb() async {
+    _ensureFfiInitialized();
 
     final dbPath = kIsWeb
         ? _dbName
@@ -141,6 +173,224 @@ class DatabaseHelper {
     }
   }
 
+  Future<Map<String, String>> _getTableColumns(Database db, String tableName) async {
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+      [tableName],
+    );
+    if (tables.isEmpty) return {};
+    final info = await db.rawQuery('PRAGMA table_info($tableName)');
+    final map = <String, String>{};
+    for (final col in info) {
+      final name = col['name']?.toString() ?? '';
+      final type = (col['type']?.toString() ?? '').toUpperCase();
+      if (name.isNotEmpty) {
+        map[name] = type;
+      }
+    }
+    return map;
+  }
+
+  Future<DbSchemaCheckResult> inspectExternalDatabase(String externalPath) async {
+    _ensureFfiInitialized();
+    final localDb = await database;
+    final extDb = await openDatabase(externalPath, readOnly: true);
+
+    try {
+      final differences = <String>[];
+      const expectedTables = ['scadenze', 'cards', 'categorie'];
+
+      for (final table in expectedTables) {
+        final localCols = await _getTableColumns(localDb, table);
+        final extCols = await _getTableColumns(extDb, table);
+
+        if (extCols.isEmpty) {
+          differences.add('Tabella "$table" assente nel database da importare.');
+          continue;
+        }
+
+        for (final entry in localCols.entries) {
+          if (!extCols.containsKey(entry.key)) {
+            differences.add('Tabella "$table": colonna locale "${entry.key}" assente nel file esterno.');
+          } else if (extCols[entry.key] != entry.value &&
+              extCols[entry.key]!.isNotEmpty &&
+              entry.value.isNotEmpty) {
+            differences.add(
+              'Tabella "$table", colonna "${entry.key}": tipo locale ${entry.value}, tipo esterno ${extCols[entry.key]}.',
+            );
+          }
+        }
+
+        for (final extCol in extCols.keys) {
+          if (!localCols.containsKey(extCol)) {
+            differences.add('Tabella "$table": colonna extra "$extCol" presente nel file esterno (verrà ignorata).');
+          }
+        }
+      }
+
+      Future<int> countRows(String table) async {
+        final cols = await _getTableColumns(extDb, table);
+        if (cols.isEmpty) return 0;
+        final res = await extDb.rawQuery('SELECT COUNT(*) AS cnt FROM $table');
+        return Sqflite.firstIntValue(res) ?? 0;
+      }
+
+      return DbSchemaCheckResult(
+        structureMatches: differences.isEmpty,
+        differences: differences,
+        externalScadenzeCount: await countRows('scadenze'),
+        externalCardsCount: await countRows('cards'),
+        externalCategorieCount: await countRows('categorie'),
+      );
+    } finally {
+      await extDb.close();
+    }
+  }
+
+  Object? _pickAliasedValue(
+    Map<String, Object?> row,
+    String targetCol,
+    List<String> aliases,
+  ) {
+    if (row.containsKey(targetCol)) return row[targetCol];
+    for (final alias in aliases) {
+      if (row.containsKey(alias)) return row[alias];
+    }
+    return null;
+  }
+
+  Future<DbImportResult> importFromExternalDatabase(
+    String externalPath, {
+    bool replaceExisting = true,
+  }) async {
+    _ensureFfiInitialized();
+    final localDb = await database;
+    await _ensureScadenzeColumns(localDb);
+    final extDb = await openDatabase(externalPath, readOnly: true);
+
+    int importedScadenze = 0;
+    int importedCards = 0;
+    int importedCategorie = 0;
+
+    try {
+      final localScadInfo = await localDb.rawQuery('PRAGMA table_info(scadenze)');
+      final extScadCols = await _getTableColumns(extDb, 'scadenze');
+      final extCardCols = await _getTableColumns(extDb, 'cards');
+      final extCatCols = await _getTableColumns(extDb, 'categorie');
+
+      final extScadenzeRows =
+          extScadCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query('scadenze');
+      final extCardsRows =
+          extCardCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query('cards');
+      final extCatRows =
+          extCatCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query('categorie');
+
+      await localDb.transaction((txn) async {
+        if (replaceExisting) {
+          if (extScadCols.isNotEmpty) await txn.delete('scadenze');
+          if (extCardCols.isNotEmpty) await txn.delete('cards');
+          if (extCatCols.isNotEmpty) await txn.delete('categorie');
+        }
+
+        for (final row in extCatRows) {
+          final nome = (row['nome'] ?? row['name'] ?? '').toString().trim();
+          if (nome.isEmpty) continue;
+          await txn.insert(
+            'categorie',
+            {'nome': nome},
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+          importedCategorie++;
+        }
+
+        const aliasMap = <String, List<String>>{
+          'is_entrata': ['isEntrata', 'entrata'],
+          'data_scadenza': ['dataScadenza', 'scadenza', 'data'],
+          'sveglia_anticipo_attiva': ['svegliaAnticipoAttiva'],
+          'minuti_anticipo_sveglia': ['minutiAnticipoSveglia', 'giorniPreavviso'],
+          'sveglia_attiva': ['svegliaAttiva'],
+          'ora_sveglia': ['oraSveglia'],
+          'serie_id': ['serieId'],
+          'image_path': ['imagePath'],
+          'allegato_path': ['allegatoPath'],
+        };
+
+        for (final row in extScadenzeRows) {
+          final mapped = <String, Object?>{};
+          for (final col in localScadInfo) {
+            final colName = col['name']?.toString() ?? '';
+            if (colName.isEmpty || colName == 'id') continue;
+            final notNull = (col['notnull'] as int? ?? 0) == 1;
+            final val = _pickAliasedValue(row, colName, aliasMap[colName] ?? const []);
+
+            if (val != null) {
+              mapped[colName] = val;
+            } else if (notNull) {
+              if (colName == 'titolo') {
+                mapped[colName] = 'Attività importata';
+              } else if (colName == 'categoria') {
+                mapped[colName] = 'Altro';
+              } else if (colName == 'periodicita') {
+                mapped[colName] = 'Una tantum';
+              } else if (colName == 'data_scadenza') {
+                mapped[colName] = DateTime.now().toIso8601String();
+              } else if (colName == 'ora_sveglia') {
+                mapped[colName] = '09:00';
+              } else if (colName == 'minuti_anticipo_sveglia') {
+                mapped[colName] = 1440;
+              } else if (colName == 'sveglia_anticipo_attiva' ||
+                  colName == 'sveglia_attiva' ||
+                  colName == 'attiva') {
+                mapped[colName] = 1;
+              } else {
+                mapped[colName] = 0;
+              }
+            }
+          }
+
+          await txn.insert('scadenze', mapped);
+          importedScadenze++;
+
+          final cat = (mapped['categoria'] ?? '').toString().trim();
+          if (cat.isNotEmpty) {
+            await txn.insert(
+              'categorie',
+              {'nome': cat},
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+          }
+        }
+
+        for (final row in extCardsRows) {
+          final nome = (row['nome'] ?? row['name'] ?? '').toString().trim();
+          if (nome.isEmpty) continue;
+          final codice = (row['codice'] ?? row['code'] ?? '').toString();
+          final imagePath = row['imagePath'] ?? row['image_path'];
+          final sortOrderRaw = row['sortOrder'] ?? row['sort_order'] ?? importedCards;
+          final sortOrder = sortOrderRaw is int
+              ? sortOrderRaw
+              : int.tryParse(sortOrderRaw.toString()) ?? importedCards;
+
+          await txn.insert('cards', {
+            'nome': nome,
+            'codice': codice,
+            'imagePath': imagePath,
+            'sortOrder': sortOrder,
+          });
+          importedCards++;
+        }
+      });
+
+      return DbImportResult(
+        scadenzeImported: importedScadenze,
+        cardsImported: importedCards,
+        categorieImported: importedCategorie,
+      );
+    } finally {
+      await extDb.close();
+    }
+  }
+
   Future<void> resetDatabase() async {
     try {
       if (_db != null && _db!.isOpen) {
@@ -244,7 +494,18 @@ class DatabaseHelper {
         sanitized[name] = rawMap[name];
       }
     }
+
+    // Garantisce sempre il salvataggio esplicito di image_path e allegato_path
+    sanitized['image_path'] = s.imagePath;
+    sanitized['allegato_path'] = s.allegatoPath;
     return sanitized;
+  }
+
+  Scadenza _scadenzaFromDbRow(Map<String, dynamic> row) {
+    final normalized = Map<String, dynamic>.from(row);
+    normalized['allegato_path'] ??= row['allegatoPath'];
+    normalized['image_path'] ??= row['imagePath'];
+    return Scadenza.fromMap(normalized);
   }
 
   Future<int> insertScadenza(Scadenza s) async {
@@ -253,13 +514,20 @@ class DatabaseHelper {
     return db.insert('scadenze', filteredMap);
   }
 
+  Future<Scadenza?> getScadenzaById(int id) async {
+    final db = await database;
+    final rows = await db.query('scadenze', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return null;
+    return _scadenzaFromDbRow(rows.first);
+  }
+
   Future<List<Scadenza>> getAllScadenze() async {
     final db = await database;
     final cols = await db.rawQuery('PRAGMA table_info(scadenze)');
     final hasSnake = cols.any((c) => c['name'] == 'data_scadenza');
     final orderCol = hasSnake ? 'data_scadenza' : 'dataScadenza';
     final rows = await db.query('scadenze', orderBy: '$orderCol ASC, id ASC');
-    return rows.map(Scadenza.fromMap).toList();
+    return rows.map(_scadenzaFromDbRow).toList();
   }
 
   Future<int> updateScadenza(Scadenza s) async {

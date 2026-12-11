@@ -1,8 +1,9 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import '../main.dart';
 import '../services/database_helper.dart';
 import '../services/database_share_helper.dart';
-import '../services/sync_service.dart';
 import '../widgets/oneapp_top_header.dart';
 
 class SyncLanScreen extends StatefulWidget {
@@ -13,47 +14,202 @@ class SyncLanScreen extends StatefulWidget {
 }
 
 class _SyncLanScreenState extends State<SyncLanScreen> {
-  final _urlCtrl = TextEditingController();
   String _status = '';
-  String? _lastSync;
-  bool _syncing = false;
+  bool _importing = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _init();
-  }
-
-  Future<void> _init() async {
-    final ep = await SyncService.instance.getEndpoint();
-    final last = await SyncService.instance.getLastSync();
-    if (!mounted) return;
+  Future<void> _avviaFlussoImportazione() async {
     setState(() {
-      _urlCtrl.text = ep;
-      _lastSync = last;
-    });
-  }
-
-  @override
-  void dispose() {
-    _urlCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _runSync() async {
-    setState(() {
-      _syncing = true;
+      _importing = true;
       _status = '';
     });
-    await SyncService.instance.setEndpoint(_urlCtrl.text);
-    final res = await SyncService.instance.syncScadenze();
-    final last = await SyncService.instance.getLastSync();
-    if (!mounted) return;
-    setState(() {
-      _syncing = false;
-      _status = res;
-      _lastSync = last;
-    });
+
+    try {
+      final confermaBackup = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Backup obbligatorio prima di importare'),
+          content: const Text(
+            'Prima di importare un file database esterno, il sistema invierà/condividerà via email una copia di sicurezza del database attuale.\n\nVuoi procedere con l\'invio del backup attuale?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annulla'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kAppPrimary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.email_outlined),
+              label: const Text('Invia DB attuale'),
+            ),
+          ],
+        ),
+      );
+
+      if (confermaBackup != true || !mounted) {
+        setState(() => _importing = false);
+        return;
+      }
+
+      final backupFile = await DatabaseShareHelper.instance.inviaDatabasePrimaDiImportare(context);
+      if (!mounted) return;
+
+      final proseguiDopoInvio = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Conferma invio backup'),
+          content: Text(
+            'Backup salvato in:\n${backupFile.path}\n\nHai completato l\'invio via email del database attuale e vuoi selezionare il file .db da importare?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Interrompi'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Scegli file .db'),
+            ),
+          ],
+        ),
+      );
+
+      if (proseguiDopoInvio != true || !mounted) {
+        setState(() => _importing = false);
+        return;
+      }
+
+      final File? fileScelto = await DatabaseShareHelper.instance.selezionaFileDatabase(context);
+      if (fileScelto == null || !mounted) {
+        setState(() => _importing = false);
+        return;
+      }
+
+      final check = await DatabaseHelper.instance.inspectExternalDatabase(fileScelto.path);
+      if (!mounted) return;
+
+      bool replaceExisting = true;
+      final confermaImport = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(
+                  check.structureMatches ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+                  color: check.structureMatches ? Colors.green : Colors.orange,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    check.structureMatches
+                        ? 'Struttura database compatibile'
+                        : 'Struttura database differente',
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'File: ${p.basename(fileScelto.path)}\n'
+                      'Contenuto rilevato: ${check.externalScadenzeCount} scadenze, '
+                      '${check.externalCardsCount} card, ${check.externalCategorieCount} categorie.',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    const SizedBox(height: 10),
+                    if (!check.structureMatches) ...[
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.orange.shade300),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Attenzione: la struttura non è identica a quella attuale. I dati compatibili verranno comunque importati adattando le colonne:',
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+                            ),
+                            const SizedBox(height: 6),
+                            ...check.differences.map(
+                              (d) => Padding(
+                                padding: const EdgeInsets.only(bottom: 3),
+                                child: Text('• $d', style: const TextStyle(fontSize: 12)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Sostituisci dati locali esistenti'),
+                      subtitle: const Text('Disattiva per aggiungere i record senza cancellare quelli attuali'),
+                      value: replaceExisting,
+                      onChanged: (v) => setDlgState(() => replaceExisting = v),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Annulla'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: kAppPrimary,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(
+                  check.structureMatches ? 'Importa ora' : 'Importa comunque',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      if (confermaImport != true || !mounted) {
+        setState(() => _importing = false);
+        return;
+      }
+
+      final res = await DatabaseHelper.instance.importFromExternalDatabase(
+        fileScelto.path,
+        replaceExisting: replaceExisting,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _importing = false;
+        _status =
+            'Importazione completata da ${p.basename(fileScelto.path)}:\n'
+            '• Scadenze importate: ${res.scadenzeImported}\n'
+            '• Card importate: ${res.cardsImported}\n'
+            '• Categorie importate: ${res.categorieImported}';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _importing = false;
+        _status = 'Errore durante l\'importazione del database: $e';
+      });
+    }
   }
 
   Future<void> _ricreaDatabase() async {
@@ -103,15 +259,28 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: const OneAppTopHeader(subtitle: 'Sync LAN'),
+      appBar: const OneAppTopHeader(subtitle: 'Database'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          TextField(
-            controller: _urlCtrl,
-            decoration: const InputDecoration(
-              labelText: 'URL endpoint LAN',
-              border: OutlineInputBorder(),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE3F2FD),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.storage, color: kAppPrimary, size: 26),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Gestisci il database locale SQLite: puoi esportare e inviare il file .db oppure importare un database lavorato su PC (con backup automatico preventivo via email e verifica della struttura).',
+                    style: TextStyle(fontSize: 13, color: Colors.black87),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -122,15 +291,15 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
                 backgroundColor: kAppPrimary,
                 foregroundColor: Colors.white,
               ),
-              onPressed: _syncing ? null : _runSync,
-              icon: _syncing
+              onPressed: _importing ? null : _avviaFlussoImportazione,
+              icon: _importing
                   ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
-                  : const Icon(Icons.sync),
-              label: Text(_syncing ? 'Sincronizzazione...' : 'Sincronizza ora'),
+                  : const Icon(Icons.file_upload_outlined),
+              label: Text(_importing ? 'Importazione in corso...' : 'Importa database (.db)'),
             ),
           ),
           const SizedBox(height: 10),
@@ -139,7 +308,7 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
             child: OutlinedButton.icon(
               onPressed: () => DatabaseShareHelper.instance.mostraOpzioniInvioDatabase(context),
               icon: const Icon(Icons.share_outlined),
-              label: const Text('Invia database (Email / WhatsApp)'),
+              label: const Text('Esporta / Invia database (Email / WhatsApp)'),
             ),
           ),
           const SizedBox(height: 10),
@@ -155,10 +324,6 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
               label: const Text('Ricrea database da zero'),
             ),
           ),
-          if (_lastSync != null) ...[
-            const SizedBox(height: 14),
-            Text('Ultima sincronizzazione: $_lastSync', style: const TextStyle(color: Colors.black54)),
-          ],
           if (_status.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(

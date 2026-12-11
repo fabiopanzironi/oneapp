@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,7 +28,7 @@ class DatabaseShareHelper {
     return candidates.first;
   }
 
-  Future<File> esportaCopiaDatabase() async {
+  Future<File> esportaCopiaDatabase({String prefix = 'oneapp_scadenze'}) async {
     final src = await resolveDatabaseFile();
     if (src == null || !await src.exists()) {
       throw FileSystemException('File database non trovato', _dbName);
@@ -38,8 +39,61 @@ class DatabaseShareHelper {
       await exportDir.create(recursive: true);
     }
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
-    final destPath = p.join(exportDir.path, 'oneapp_scadenze_$stamp.db');
+    final destPath = p.join(exportDir.path, '${prefix}_$stamp.db');
     return src.copy(destPath);
+  }
+
+  Future<File> inviaDatabasePrimaDiImportare(BuildContext context) async {
+    if (kIsWeb) {
+      throw UnsupportedError('Operazione non supportata su Web.');
+    }
+    final exportedFile = await esportaCopiaDatabase(prefix: 'backup_pre_import');
+    if (!context.mounted) return exportedFile;
+    await _condividiDatabase(
+      context,
+      exportedFile,
+      subjectPrefix: 'Backup Database OneApp prima di importazione',
+      bodyText:
+          'In allegato il backup automatico del database attuale di OneApp eseguito prima dell\'importazione.',
+    );
+    return exportedFile;
+  }
+
+  Future<File?> selezionaFileDatabase(BuildContext context) async {
+    if (kIsWeb) {
+      throw UnsupportedError('Selezione file .db non supportata su Web.');
+    }
+
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.any,
+      allowMultiple: false,
+      withData: true,
+    );
+
+    if (result == null || result.files.isEmpty) return null;
+    final picked = result.files.single;
+    final ext = p.extension(picked.name).toLowerCase();
+    if (ext != '.db' && ext != '.sqlite' && ext != '.sqlite3') {
+      throw FormatException('Seleziona un file database valido (.db, .sqlite, .sqlite3).');
+    }
+
+    if (picked.path != null && picked.path!.isNotEmpty) {
+      final f = File(picked.path!);
+      if (await f.exists()) return f;
+    }
+
+    if (picked.bytes != null && picked.bytes!.isNotEmpty) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final tempDir = Directory(p.join(docsDir.path, 'importazioni_tmp'));
+      if (!await tempDir.exists()) {
+        await tempDir.create(recursive: true);
+      }
+      final tmpFile = File(p.join(tempDir.path, 'import_${DateTime.now().millisecondsSinceEpoch}_${picked.name}'));
+      await tmpFile.writeAsBytes(picked.bytes!, flush: true);
+      return tmpFile;
+    }
+
+    return null;
   }
 
   Future<void> mostraOpzioniInvioDatabase(BuildContext context) async {
@@ -125,7 +179,12 @@ class DatabaseShareHelper {
     );
   }
 
-  Future<void> _condividiDatabase(BuildContext context, File file) async {
+  Future<void> _condividiDatabase(
+    BuildContext context,
+    File file, {
+    String subjectPrefix = 'Backup Database OneApp',
+    String? bodyText,
+  }) async {
     try {
       final fileName = p.basename(file.path);
       final box = context.findRenderObject() as RenderBox?;
@@ -133,8 +192,8 @@ class DatabaseShareHelper {
 
       await Share.shareXFiles(
         [XFile(file.path, name: fileName, mimeType: 'application/octet-stream')],
-        subject: 'Backup Database OneApp ($fileName)',
-        text: 'In allegato il file di backup del database OneApp ($fileName).',
+        subject: '$subjectPrefix ($fileName)',
+        text: bodyText ?? 'In allegato il file di backup del database OneApp ($fileName).',
         sharePositionOrigin: origin,
       );
     } catch (e) {

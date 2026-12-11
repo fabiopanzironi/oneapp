@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../main.dart';
 import '../models/scadenza.dart';
 import '../services/alarm_service.dart';
@@ -187,10 +189,25 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
       source: source,
       maxWidth: 600,
       maxHeight: 600,
-      imageQuality: 80,
+      imageQuality: 85,
     );
-    if (picked == null || !mounted) return;
-    setState(() => _imagePath = picked.path);
+    if (picked == null) return;
+
+    String savedPath = picked.path;
+    if (!kIsWeb) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final imgDir = Directory(p.join(docsDir.path, 'scadenze_imgs'));
+      if (!await imgDir.exists()) {
+        await imgDir.create(recursive: true);
+      }
+      final ext = p.extension(picked.path).isNotEmpty ? p.extension(picked.path) : '.jpg';
+      final dest = p.join(imgDir.path, 'scad_${DateTime.now().millisecondsSinceEpoch}$ext');
+      await File(picked.path).copy(dest);
+      savedPath = dest;
+    }
+
+    if (!mounted) return;
+    setState(() => _imagePath = savedPath);
   }
 
   Future<void> _mostraPickerAssetsImages() async {
@@ -368,7 +385,10 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     try {
       final saved = await AllegatoAttivitaHelper.scegliESalvaAllegato(context: context);
       if (saved != null && mounted) {
-        setState(() => _allegatoPath = saved);
+        setState(() {
+          _allegatoPath = saved;
+          _allegatiAperti = true;
+        });
       }
     } catch (e) {
       if (!mounted) return;

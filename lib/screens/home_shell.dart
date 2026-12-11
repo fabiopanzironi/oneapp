@@ -15,14 +15,14 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  void _openSync() {
+  void _openDatabase() {
     setState(() => _index = 3);
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      DashboardScreen(onOpenSync: _openSync),
+      DashboardScreen(onOpenSync: _openDatabase),
       const CalendarioScreen(),
       const CardsScreen(),
       const SyncLanScreen(),
@@ -52,9 +52,9 @@ class _HomeShellState extends State<HomeShell> {
             label: 'Card',
           ),
           NavigationDestination(
-            icon: Icon(Icons.sync),
-            selectedIcon: Icon(Icons.sync),
-            label: 'Sync LAN',
+            icon: Icon(Icons.storage_outlined),
+            selectedIcon: Icon(Icons.storage),
+            label: 'Database',
           ),
         ],
       ),

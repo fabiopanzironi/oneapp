@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../main.dart';
 import '../models/scadenza.dart';
 import '../services/alarm_service.dart';
@@ -38,6 +39,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   late TextEditingController _noteCtrl;
   String? _imagePath;
   String? _allegatoPath;
+  bool _allegatoEsisteSuDisco = false;
 
   List<String> _categorie = [];
   late String _categoria;
@@ -78,7 +80,12 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   @override
   void initState() {
     super.initState();
-    final s = widget.scadenza;
+    _applicaScadenza(widget.scadenza);
+    _ricaricaScadenzaFrescaDaDb();
+    _loadCategories();
+  }
+
+  void _applicaScadenza(Scadenza s) {
     _titoloCtrl = TextEditingController(text: s.titolo);
     _importoCtrl = TextEditingController(
       text: s.importo != null ? s.importo!.toStringAsFixed(2) : '',
@@ -99,7 +106,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     _imagePath = s.imagePath;
     _allegatoPath = s.allegatoPath;
 
-    _allegatiAperti = (_allegatoPath != null && _allegatoPath!.isNotEmpty);
+    _allegatiAperti = (_allegatoPath != null && _allegatoPath!.trim().isNotEmpty);
     _importoAperto = (s.importo != null || s.isEntrata);
     _noteAperte = ((s.note ?? '').trim().isNotEmpty);
 
@@ -107,7 +114,34 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     final h = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 9) : 9;
     final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
     _oraSveglia = TimeOfDay(hour: h, minute: m);
-    _loadCategories();
+    _verificaAllegatoSuDisco();
+  }
+
+  Future<void> _ricaricaScadenzaFrescaDaDb() async {
+    if (widget.scadenza.id == null) return;
+    final fresh = await DatabaseHelper.instance.getScadenzaById(widget.scadenza.id!);
+    if (fresh == null || !mounted) return;
+    setState(() {
+      _allegatoPath = fresh.allegatoPath;
+      _imagePath = fresh.imagePath;
+      if (_allegatoPath != null && _allegatoPath!.trim().isNotEmpty) {
+        _allegatiAperti = true;
+      }
+    });
+    await _verificaAllegatoSuDisco();
+  }
+
+  Future<void> _verificaAllegatoSuDisco() async {
+    final resolved = await AllegatoAttivitaHelper.risolviPercorsoAllegato(_allegatoPath);
+    if (!mounted) return;
+    setState(() {
+      if (resolved != null) {
+        _allegatoPath = resolved;
+        _allegatoEsisteSuDisco = true;
+      } else {
+        _allegatoEsisteSuDisco = false;
+      }
+    });
   }
 
   bool _isAssetPath(String? path) {
@@ -362,7 +396,11 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     try {
       final saved = await AllegatoAttivitaHelper.scegliESalvaAllegato(context: context);
       if (saved != null && mounted) {
-        setState(() => _allegatoPath = saved);
+        setState(() {
+          _allegatoPath = saved;
+          _allegatiAperti = true;
+          _allegatoEsisteSuDisco = true;
+        });
       }
     } catch (e) {
       if (!mounted) return;
@@ -370,6 +408,48 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
         SnackBar(content: Text('$e')),
       );
     }
+  }
+
+  Future<void> _apriOCondividiAllegato() async {
+    if (_allegatoPath == null || _allegatoPath!.trim().isEmpty) return;
+    final resolved = await AllegatoAttivitaHelper.risolviPercorsoAllegato(_allegatoPath);
+    if (resolved == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File allegato non trovato sul dispositivo.')),
+      );
+      return;
+    }
+
+    final ext = p.extension(resolved).toLowerCase();
+    if (!kIsWeb && (ext == '.png' || ext == '.jpg' || ext == '.jpeg') && mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog.fullscreen(
+          backgroundColor: Colors.black,
+          child: Scaffold(
+            backgroundColor: Colors.black,
+            appBar: AppBar(
+              backgroundColor: Colors.black,
+              foregroundColor: Colors.white,
+              title: Text(p.basename(resolved)),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.share),
+                  onPressed: () => Share.shareXFiles([XFile(resolved)]),
+                ),
+              ],
+            ),
+            body: InteractiveViewer(
+              child: Center(child: Image.file(File(resolved))),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    await Share.shareXFiles([XFile(resolved)], text: p.basename(resolved));
   }
 
   Widget _buildHeaderAvatarBadge() {
@@ -645,7 +725,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   @override
   Widget build(BuildContext context) {
     final df = DateFormat('dd/MM/yyyy');
-    final hasAllegato = _allegatoPath != null && _allegatoPath!.isNotEmpty;
+    final hasAllegato = _allegatoPath != null && _allegatoPath!.trim().isNotEmpty;
     final nomeAllegato = hasAllegato ? _allegatoPath!.split(RegExp(r'[/\\]')).last : '';
 
     final catItems = <String>{
@@ -875,11 +955,35 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      hasAllegato ? nomeAllegato : 'Tocca per allegare un file all\'attività',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                    child: InkWell(
+                      onTap: hasAllegato ? _apriOCondividiAllegato : _scegliAllegato,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            hasAllegato
+                                ? nomeAllegato
+                                : 'Tocca per allegare un file (PDF, Word, Excel, PNG, JPG, TXT, HTML)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: hasAllegato ? FontWeight.w600 : FontWeight.normal,
+                              color: hasAllegato ? const Color(0xFF1565C0) : Colors.grey.shade700,
+                            ),
+                          ),
+                          if (hasAllegato)
+                            Text(
+                              _allegatoEsisteSuDisco
+                                  ? 'Tocca il nome per aprire / condividere'
+                                  : 'File non trovato sul disco (selezionalo di nuovo)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: _allegatoEsisteSuDisco ? Colors.black54 : kAppDanger,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   TextButton(
@@ -889,7 +993,10 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                   if (hasAllegato)
                     IconButton(
                       icon: const Icon(Icons.close, color: kAppDanger, size: 20),
-                      onPressed: () => setState(() => _allegatoPath = null),
+                      onPressed: () => setState(() {
+                        _allegatoPath = null;
+                        _allegatoEsisteSuDisco = false;
+                      }),
                     ),
                 ],
               ),
