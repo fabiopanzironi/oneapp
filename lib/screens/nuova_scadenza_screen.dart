@@ -858,7 +858,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
             const SizedBox(height: 16),
             _buildAccordionSection(
               icon: Icons.notifications_none,
-              title: 'Ripetizione',
+              title: 'Allarmi e frequenze',
               isOpen: _ripetizioneAperta,
               onToggle: () => setState(() => _ripetizioneAperta = !_ripetizioneAperta),
               child: Column(

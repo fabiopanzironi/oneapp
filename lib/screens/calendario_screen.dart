@@ -29,7 +29,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
 
   List<Scadenza> _scadenze = [];
   bool _loading = true;
-  bool _mostraEseguite = false; // Eseguite nascoste di default
+  bool _mostraEseguite = false;
 
   _ModalitaCalendario _modalita = _ModalitaCalendario.calendario;
   DateTime _meseCorrente = DateTime(DateTime.now().year, DateTime.now().month, 1);
@@ -108,7 +108,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   String _formatGiornoEsteso(DateTime dt) {
     final nomeGiorno = _giorniSettIt[dt.weekday - 1];
     final nomeMese = _mesiIt[dt.month - 1].toLowerCase();
-    return '$nomeGiorno ${dt.day} $nomeMese';
+    return '$nomeGiorno ${dt.day} $nomeMese ${dt.year}';
   }
 
   List<Scadenza> get _scadenzeOrdinate {
@@ -183,6 +183,139 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     }
   }
 
+  Future<void> _mostraPopupAttivitaGiorno(DateTime giorno) async {
+    final df = DateFormat('dd/MM/yyyy');
+    final titoloGiorno = _formatGiornoEsteso(giorno);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        final eventi = _eventiDelGiorno(giorno);
+        final maxH = MediaQuery.of(ctx).size.height * 0.72;
+
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxH),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              MediaQuery.of(ctx).viewPadding.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    const Icon(Icons.event_note, color: kAppPrimary, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            titoloGiorno,
+                            style: const TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                          ),
+                          Text(
+                            eventi.isEmpty
+                                ? 'Nessuna attività programmata'
+                                : (eventi.length == 1
+                                    ? '1 attività programmata'
+                                    : '${eventi.length} attività programmate'),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAppPrimary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        await _apriNuovaScadenza();
+                      },
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Nuova'),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: 'Chiudi',
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const Divider(height: 18),
+                if (eventi.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Column(
+                      children: [
+                        Icon(Icons.event_available, size: 42, color: Colors.grey.shade400),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Nessuna attività in questo giorno.\nPremi "Nuova" per aggiungerne una.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.black54, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: eventi.length,
+                      itemBuilder: (listCtx, i) {
+                        final item = eventi[i];
+                        return _buildScadenzaCard(
+                          item,
+                          df,
+                          onTapOverride: () async {
+                            Navigator.of(ctx).pop();
+                            await _apriModifica(item);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   bool _isAssetPath(String path) =>
       path.replaceAll(r'\', '/').trim().startsWith('assets/');
 
@@ -210,6 +343,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
         width: 40,
         height: 40,
         fit: BoxFit.contain,
+        cacheWidth: 160,
         errorBuilder: (_, __, ___) => Center(child: fallback),
       );
     } else if (kIsWeb) {
@@ -221,13 +355,17 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
         errorBuilder: (_, __, ___) => Center(child: fallback),
       );
     } else {
-      img = Image.file(
-        File(path),
-        width: 40,
-        height: 40,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => Center(child: fallback),
-      );
+      final f = File(path);
+      img = f.existsSync()
+          ? Image.file(
+              f,
+              width: 40,
+              height: 40,
+              fit: BoxFit.contain,
+              cacheWidth: 160,
+              errorBuilder: (_, __, ___) => Center(child: fallback),
+            )
+          : Center(child: fallback);
     }
 
     return SizedBox(width: 40, height: 40, child: Center(child: img));
@@ -336,7 +474,11 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     );
   }
 
-  Widget _buildScadenzaCard(Scadenza s, DateFormat df) {
+  Widget _buildScadenzaCard(
+    Scadenza s,
+    DateFormat df, {
+    VoidCallback? onTapOverride,
+  }) {
     final scaduta = s.isScaduta && !s.eseguita;
     final ritardo = s.giorniRitardo;
     final ritardoTxt = scaduta ? ' • Scaduta $ritardo gg fa' : '';
@@ -352,7 +494,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
         ),
       ),
       child: ListTile(
-        onTap: () => _apriModifica(s),
+        onTap: onTapOverride ?? () => _apriModifica(s),
         leading: _buildAttivitaIcona(s),
         title: Text(
           s.titolo,
@@ -365,14 +507,15 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
           ),
         ),
         subtitle: Text(
-          '${df.format(s.dataScadenza)}$ritardoTxt • ${s.categoria} • ${s.importoFormattato}',
-          maxLines: 1,
+          '${df.format(s.dataScadenza)} (${s.oraSveglia})$ritardoTxt • ${s.categoria} • ${s.importoFormattato}',
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: scaduta ? _rossoScadutaBordo : null,
             fontWeight: scaduta ? FontWeight.w600 : null,
           ),
         ),
+        trailing: const Icon(Icons.chevron_right, size: 20, color: Colors.black45),
       ),
     );
   }
@@ -436,10 +579,9 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   Widget _buildVistaMeseGoogle() {
-    final eventiGiorno = _eventiDelGiorno(_giornoSelezionato);
     final titoloMese = _formatMeseAnno(_meseCorrente);
     final titoloGiorno = _formatGiornoEsteso(_giornoSelezionato);
-    final df = DateFormat('dd/MM/yyyy');
+    final countSelezionato = _eventiDelGiorno(_giornoSelezionato).length;
 
     return Column(
       children: [
@@ -487,17 +629,33 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
           ),
         ),
         const SizedBox(height: 4),
-        _buildGrigliaMeseGoogle(),
+        Expanded(
+          child: _buildGrigliaMeseGoogle(),
+        ),
         const Divider(height: 1),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           color: const Color(0xFFF8FAFC),
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  titoloGiorno,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                child: InkWell(
+                  onTap: () => _mostraPopupAttivitaGiorno(_giornoSelezionato),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        titoloGiorno,
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        countSelezionato == 0
+                            ? 'Tocca un giorno per aprire la scheda'
+                            : '$countSelezionato ${countSelezionato == 1 ? 'attività' : 'attività'} • Tocca per aprire',
+                        style: const TextStyle(fontSize: 11.5, color: kAppPrimary),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               TextButton.icon(
@@ -508,20 +666,6 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
             ],
           ),
         ),
-        Expanded(
-          child: eventiGiorno.isEmpty
-              ? const Center(
-                  child: Text(
-                    'Nessuna attività in questo giorno',
-                    style: TextStyle(color: Colors.black54),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: eventiGiorno.length,
-                  itemBuilder: (ctx, i) => _buildScadenzaCard(eventiGiorno[i], df),
-                ),
-        ),
       ],
     );
   }
@@ -531,114 +675,142 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
     final giorniNelMese =
         DateTime(_meseCorrente.year, _meseCorrente.month + 1, 0).day;
     final offsetInizio = primoGiorno.weekday - 1;
-    final totaleCelle = ((offsetInizio + giorniNelMese + 6) ~/ 7) * 7;
+    final totaleRighe = (offsetInizio + giorniNelMese + 6) ~/ 7;
+    final totaleCelle = totaleRighe * 7;
     final oggi = DateTime.now();
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: totaleCelle,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 7,
-          mainAxisSpacing: 2,
-          crossAxisSpacing: 2,
-          childAspectRatio: 0.78,
-        ),
-        itemBuilder: (context, index) {
-          final numeroGiorno = index - offsetInizio + 1;
-          if (numeroGiorno < 1 || numeroGiorno > giorniNelMese) {
-            return Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade200, width: 0.6),
-                borderRadius: BorderRadius.circular(6),
-              ),
-            );
-          }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const horizontalPad = 6.0;
+        const verticalPad = 4.0;
+        const spacing = 2.0;
 
-          final dataCella =
-              DateTime(_meseCorrente.year, _meseCorrente.month, numeroGiorno);
-          final selezionata = _stessoGiorno(dataCella, _giornoSelezionato);
-          final isOggi = _stessoGiorno(dataCella, oggi);
-          final eventiCella = _eventiDelGiorno(dataCella);
+        final availW = constraints.maxWidth - (horizontalPad * 2) - (spacing * 6);
+        final availH = constraints.maxHeight - (verticalPad * 2) - (spacing * (totaleRighe - 1));
+        final cellW = availW / 7;
+        final cellH = (availH > 0 ? availH / totaleRighe : cellW * 1.15);
+        final dynamicAspectRatio = (cellW > 0 && cellH > 0) ? (cellW / cellH) : 0.85;
 
-          return InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: () => setState(() => _giornoSelezionato = dataCella),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-              decoration: BoxDecoration(
-                color: selezionata
-                    ? const Color(0xFF1A73E8).withValues(alpha: 0.12)
-                    : Colors.white,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: selezionata ? const Color(0xFF1A73E8) : Colors.grey.shade300,
-                  width: selezionata ? 1.4 : 0.7,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isOggi ? const Color(0xFF1A73E8) : Colors.transparent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '$numeroGiorno',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight:
-                              (isOggi || selezionata) ? FontWeight.bold : FontWeight.w500,
-                          color: isOggi ? Colors.white : Colors.black87,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  ...eventiCella.take(2).map(
-                    (ev) => Container(
-                      margin: const EdgeInsets.only(bottom: 1.5),
-                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: _coloreEvento(ev),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: Text(
-                        ev.titolo,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.1,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (eventiCella.length > 2)
-                    Text(
-                      '+${eventiCella.length - 2}',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1A73E8),
-                      ),
-                    ),
-                ],
-              ),
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: horizontalPad, vertical: verticalPad),
+          child: GridView.builder(
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: totaleCelle,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
+              childAspectRatio: dynamicAspectRatio,
             ),
-          );
-        },
-      ),
+            itemBuilder: (context, index) {
+              final numeroGiorno = index - offsetInizio + 1;
+              if (numeroGiorno < 1 || numeroGiorno > giorniNelMese) {
+                return Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.grey.shade200, width: 0.6),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                );
+              }
+
+              final dataCella =
+                  DateTime(_meseCorrente.year, _meseCorrente.month, numeroGiorno);
+              final selezionata = _stessoGiorno(dataCella, _giornoSelezionato);
+              final isOggi = _stessoGiorno(dataCella, oggi);
+              final eventiCella = _eventiDelGiorno(dataCella);
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () {
+                  setState(() => _giornoSelezionato = dataCella);
+                  _mostraPopupAttivitaGiorno(dataCella);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: selezionata
+                        ? const Color(0xFF1A73E8).withValues(alpha: 0.12)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: selezionata ? const Color(0xFF1A73E8) : Colors.grey.shade300,
+                      width: selezionata ? 1.4 : 0.7,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: isOggi ? const Color(0xFF1A73E8) : Colors.transparent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '$numeroGiorno',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight:
+                                  (isOggi || selezionata) ? FontWeight.bold : FontWeight.w500,
+                              color: isOggi ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Expanded(
+                        child: ClipRect(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ...eventiCella.take(2).map(
+                                (ev) => Container(
+                                  margin: const EdgeInsets.only(bottom: 1),
+                                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0.5),
+                                  decoration: BoxDecoration(
+                                    color: _coloreEvento(ev),
+                                    borderRadius: BorderRadius.circular(3),
+                                  ),
+                                  child: Text(
+                                    ev.titolo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 8,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.05,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (eventiCella.length > 2)
+                                Text(
+                                  '+${eventiCella.length - 2}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1A73E8),
+                                    height: 1.0,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -818,6 +990,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
               _giornoSelezionato = dataCella;
               _modalita = _ModalitaCalendario.calendario;
             });
+            _mostraPopupAttivitaGiorno(dataCella);
           },
           child: Container(
             alignment: Alignment.center,
