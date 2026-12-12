@@ -10,6 +10,18 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database_helper.dart';
 
+class PresetRemoveResult {
+  final bool blocked;
+  final List<String> blockedBy;
+  final int removedCount;
+
+  const PresetRemoveResult({
+    required this.blocked,
+    required this.blockedBy,
+    required this.removedCount,
+  });
+}
+
 class CategoryService {
   CategoryService._();
   static final CategoryService instance = CategoryService._();
@@ -548,10 +560,232 @@ class CategoryService {
     }
   }
 
+  static const String _presetPromptAskedKey = 'oneapp_preset_50_categories_prompt_asked_v1';
+
+  static final List<MapEntry<String, String>> preset50Categories = [
+    MapEntry('Bancomat e Prelievi', 'assets/images/001_bancomat.png'),
+    MapEntry('Carte di Credito', 'assets/images/002_carta_di_credito.png'),
+    MapEntry('Portafoglio e Spese', 'assets/images/003_portafoglio.png'),
+    MapEntry('Ricevute e Scontrini', 'assets/images/004_ricevuta.png'),
+    MapEntry('Scadenze in Calendario', 'assets/images/005_calendario.png'),
+    MapEntry('Contratti e Polizze', 'assets/images/006_contratto.png'),
+    MapEntry('Passaporto e Documenti', 'assets/images/007_passaporto.png'),
+    MapEntry('Email e Comunicazioni', 'assets/images/008_email.png'),
+    MapEntry('Sicurezza e Assicurazioni', 'assets/images/009_scudo.png'),
+    MapEntry('Risparmio e Monete', 'assets/images/010_monete.png'),
+    MapEntry('Casa e Affitto', 'assets/images/011_casa.png'),
+    MapEntry('Auto e Revisione', 'assets/images/012_auto.png'),
+    MapEntry('Eventi e Stadio', 'assets/images/013_stadio.png'),
+    MapEntry('Compleanni e Ricorrenze', 'assets/images/014_compleanno.png'),
+    MapEntry('Animali Domestici', 'assets/images/015_animali.png'),
+    MapEntry('Piscina e Nuoto', 'assets/images/016_nuoto.png'),
+    MapEntry('Treni e Abbonamenti', 'assets/images/017_treno.png'),
+    MapEntry('Voli e Viaggi Aerei', 'assets/images/018_aereo.png'),
+    MapEntry('Appuntamenti e Luoghi', 'assets/images/019_posizione.png'),
+    MapEntry('Itinerari e Mappe', 'assets/images/020_mappa.png'),
+    MapEntry('Ristoranti e Cene', 'assets/images/021_ristorante.png'),
+    MapEntry('Spesa Alimentare', 'assets/images/022_carrello.png'),
+    MapEntry('Regali e Pensieri', 'assets/images/023_regalo.png'),
+    MapEntry('Shopping e Acquisti', 'assets/images/024_shopping.png'),
+    MapEntry('Caffè e Pause', 'assets/images/025_caffe.png'),
+    MapEntry('Libri e Lettura', 'assets/images/026_libro.png'),
+    MapEntry('Studio e Università', 'assets/images/027_laurea.png'),
+    MapEntry('Fotografia e Ricordi', 'assets/images/028_fotocamera.png'),
+    MapEntry('Musica e Audio', 'assets/images/029_cuffie.png'),
+    MapEntry('Cinema e Spettacoli', 'assets/images/030_cinema.png'),
+    MapEntry('Computer e Lavoro PC', 'assets/images/031_computer.png'),
+    MapEntry('Telefono e Utenze Mobile', 'assets/images/032_smartphone.png'),
+    MapEntry('Stampa e Pratiche', 'assets/images/033_stampante.png'),
+    MapEntry('Internet e Fibra', 'assets/images/034_wi-fi.png'),
+    MapEntry('Cloud e Backup', 'assets/images/035_cloud.png'),
+    MapEntry('Profili e Pratiche Personali', 'assets/images/036_utente.png'),
+    MapEntry('Famiglia e Gruppo', 'assets/images/037_gruppo.png'),
+    MapEntry('Impostazioni e Manutenzione', 'assets/images/038_impostazioni.png'),
+    MapEntry('Sicurezza e Accessi', 'assets/images/039_lucchetto.png'),
+    MapEntry('Chiavi e Serrature', 'assets/images/040_chiave.png'),
+    MapEntry('Documenti e Certificati', 'assets/images/041_documento.png'),
+    MapEntry('Archivio e Cartelle', 'assets/images/042_cartella.png'),
+    MapEntry('Checklist e Attività', 'assets/images/043_checklist.png'),
+    MapEntry('Promemoria Orari', 'assets/images/044_orologio.png'),
+    MapEntry('Avvisi e Notifiche', 'assets/images/045_notifiche.png'),
+    MapEntry('Ricerche e Verifiche', 'assets/images/046_ricerca.png'),
+    MapEntry('Chiamate e Appuntamenti Tel', 'assets/images/047_telefono.png'),
+    MapEntry('Messaggi e Chat', 'assets/images/048_chat.png'),
+    MapEntry('Salute e Primo Soccorso', 'assets/images/049_primo_soccorso.png'),
+    MapEntry('Viaggi Internazionali', 'assets/images/050_globo.png')
+  ];
+
+  Future<bool> hasAskedPresetCategoriesPrompt() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_presetPromptAskedKey) ?? false;
+  }
+
+  Future<void> resetAllCategoriesStorage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getCategories();
+    for (final c in current) {
+      await prefs.remove('$_iconPrefix${c.toLowerCase()}');
+    }
+    for (final entry in preset50Categories) {
+      await prefs.remove('$_iconPrefix${entry.key.toLowerCase()}');
+    }
+    await prefs.remove(_prefsKey);
+    await prefs.remove(_presetPromptAskedKey);
+    await getCategories();
+  }
+
+  Future<void> markPresetCategoriesPromptAsked() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_presetPromptAskedKey, true);
+  }
+
+  Future<int> addPreset50Categories() async {
+    int added = 0;
+    for (final entry in preset50Categories) {
+      final ok = await addCategory(entry.key, iconPath: entry.value);
+      await setCategoryIcon(entry.key, entry.value);
+      if (ok) added++;
+    }
+    return added;
+  }
+
+  Future<PresetRemoveResult> removePreset50CategoriesIfUnused() async {
+    final blockedBy = <String>[];
+    for (final entry in preset50Categories) {
+      final count = await countAssociatedActivities(entry.key);
+      if (count > 0) {
+        blockedBy.add('${entry.key} ($count)');
+      }
+    }
+    if (blockedBy.isNotEmpty) {
+      return PresetRemoveResult(blocked: true, blockedBy: blockedBy, removedCount: 0);
+    }
+
+    int removed = 0;
+    for (final entry in preset50Categories) {
+      final ok = await deleteCategory(entry.key);
+      if (ok) removed++;
+    }
+    return PresetRemoveResult(blocked: false, blockedBy: const <String>[], removedCount: removed);
+  }
+
   Future<void> showManageCategoriesDialog(
     BuildContext context, {
     VoidCallback? onChanged,
   }) async {
+    final alreadyAsked = await hasAskedPresetCategoriesPrompt();
+    if (!alreadyAsked && context.mounted) {
+      await markPresetCategoriesPromptAsked();
+      if (!context.mounted) return;
+      final insertNow = await showDialog<bool>(
+        context: context,
+        builder: (promptCtx) => AlertDialog(
+          title: const Text('50 categorie predefinite'),
+          content: const Text(
+            'Vuoi inserire subito 50 categorie di reminder con relative icone nel database per averle già pronte all\'uso? Potrai rimuoverle in blocco in seguito se non hanno attività associate.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(promptCtx).pop(false),
+              child: const Text('No, grazie'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(promptCtx).pop(true),
+              child: const Text('Inserisci 50'),
+            ),
+          ],
+        ),
+      );
+      if (insertNow == true) {
+        await addPreset50Categories();
+        if (onChanged != null) onChanged();
+      }
+      if (!context.mounted) return;
+    }
+
+    Future<void> confermaciEInserisci50(BuildContext hostCtx, StateSetter setDialogState) async {
+      final ok = await showDialog<bool>(
+        context: hostCtx,
+        builder: (cCtx) => AlertDialog(
+          title: const Text('Inserisci 50 categorie'),
+          content: const Text(
+            'Confermi di voler aggiungere 50 categorie predefinite con icone al database? Le categorie già presenti non verranno duplicate.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(cCtx).pop(false),
+              child: const Text('Annulla'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(cCtx).pop(true),
+              child: const Text('Inserisci'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !hostCtx.mounted) return;
+      final added = await addPreset50Categories();
+      if (onChanged != null) onChanged();
+      setDialogState(() {});
+      if (!hostCtx.mounted) return;
+      ScaffoldMessenger.of(hostCtx).showSnackBar(
+        SnackBar(content: Text('Aggiunte $added categorie predefinite.')),
+      );
+    }
+
+    Future<void> confermaciERimuovi50(BuildContext hostCtx, StateSetter setDialogState) async {
+      final ok = await showDialog<bool>(
+        context: hostCtx,
+        builder: (cCtx) => AlertDialog(
+          title: const Text('Rimuovi 50 categorie'),
+          content: const Text(
+            'Vuoi rimuovere tutte le 50 categorie predefinite? L\'operazione è consentita solo se nessuna di esse ha attività associate.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(cCtx).pop(false),
+              child: const Text('Annulla'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(cCtx).pop(true),
+              child: const Text('Rimuovi'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !hostCtx.mounted) return;
+      final res = await removePreset50CategoriesIfUnused();
+      if (res.blocked) {
+        if (!hostCtx.mounted) return;
+        await showDialog<void>(
+          context: hostCtx,
+          builder: (errCtx) => AlertDialog(
+            title: const Text('Rimozione bloccata'),
+            content: Text(
+              'Impossibile rimuovere le 50 categorie perché risultano già attività associate a: ${res.blockedBy.take(5).join(', ')}${res.blockedBy.length > 5 ? '...' : ''}.',
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.of(errCtx).pop(),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      if (onChanged != null) onChanged();
+      setDialogState(() {});
+      if (!hostCtx.mounted) return;
+      ScaffoldMessenger.of(hostCtx).showSnackBar(
+        SnackBar(content: Text('Rimosse ${res.removedCount} categorie predefinite.')),
+      );
+    }
+
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -607,22 +841,40 @@ class CategoryService {
                         ),
                 ),
                 actions: [
-                  TextButton.icon(
-                    onPressed: () async {
-                      await showAddCategoryDialog(
-                        ctx,
-                        onCreated: (_) {
-                          if (onChanged != null) onChanged();
-                          setDialogState(() {});
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => confermaciEInserisci50(ctx, setDialogState),
+                        icon: const Icon(Icons.playlist_add, size: 18),
+                        label: const Text('+50 Categorie'),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: Colors.red),
+                        onPressed: () => confermaciERimuovi50(ctx, setDialogState),
+                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                        label: const Text('Rimuovi 50'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await showAddCategoryDialog(
+                            ctx,
+                            onCreated: (_) {
+                              if (onChanged != null) onChanged();
+                              setDialogState(() {});
+                            },
+                          );
                         },
-                      );
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Nuova'),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('Chiudi'),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Nuova'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text('Chiudi'),
+                      ),
+                    ],
                   ),
                 ],
               );

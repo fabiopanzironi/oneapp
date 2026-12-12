@@ -542,6 +542,46 @@ class DatabaseHelper {
     return db.delete('scadenze', where: 'id = ?', whereArgs: [id]);
   }
 
+  Future<void> resetAndReinitDatabase({
+    required bool deleteActivities,
+    required bool deleteCategories,
+  }) async {
+    if (!deleteActivities && !deleteCategories) return;
+
+    _ensureFfiInitialized();
+    final dbPath = kIsWeb
+        ? _dbName
+        : p.join((await getApplicationDocumentsDirectory()).path, _dbName);
+
+    if (_db != null) {
+      if (_db!.isOpen) {
+        await _db!.close();
+      }
+      _db = null;
+    }
+
+    if (deleteActivities && deleteCategories && !kIsWeb) {
+      final f = File(dbPath);
+      if (await f.exists()) {
+        await f.delete();
+      }
+      await database;
+      return;
+    }
+
+    final db = await database;
+    await db.transaction((txn) async {
+      if (deleteActivities) {
+        await txn.delete('scadenze');
+        await txn.execute("DELETE FROM sqlite_sequence WHERE name = 'scadenze'");
+      }
+      if (deleteCategories) {
+        await txn.delete('categorie');
+        await txn.execute("DELETE FROM sqlite_sequence WHERE name = 'categorie'");
+      }
+    });
+  }
+
   Future<int> countAttivitaByCategoria(String categoriaNome) async {
     final db = await database;
     final clean = categoriaNome.trim();
