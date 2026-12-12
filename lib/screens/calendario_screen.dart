@@ -24,8 +24,12 @@ class CalendarioScreen extends StatefulWidget {
 }
 
 class _CalendarioScreenState extends State<CalendarioScreen> {
+  static const Color _rossoScadutaBordo = Color(0xFFC62828);
+  static const Color _rosaScadutaSfondo = Color(0xFFFFEBEE);
+
   List<Scadenza> _scadenze = [];
   bool _loading = true;
+  bool _mostraEseguite = false; // Eseguite nascoste di default
 
   _ModalitaCalendario _modalita = _ModalitaCalendario.calendario;
   DateTime _meseCorrente = DateTime(DateTime.now().year, DateTime.now().month, 1);
@@ -108,7 +112,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   List<Scadenza> get _scadenzeOrdinate {
-    final copie = List<Scadenza>.from(_scadenze);
+    final copie = _scadenze.where((s) => _mostraEseguite || !s.eseguita).toList();
     copie.sort((a, b) => a.dataScadenza.compareTo(b.dataScadenza));
     return copie;
   }
@@ -127,6 +131,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
 
   Color _coloreEvento(Scadenza s) {
     if (s.eseguita || !s.attiva) return Colors.grey.shade500;
+    if (s.isScaduta) return _rossoScadutaBordo;
     return s.isEntrata ? const Color(0xFF0F9D58) : const Color(0xFF1A73E8);
   }
 
@@ -184,9 +189,12 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
 
   Widget _buildAttivitaIcona(Scadenza s) {
+    final scaduta = s.isScaduta && !s.eseguita;
     final fallback = Icon(
-      s.isEntrata ? Icons.arrow_downward : Icons.event,
-      color: s.eseguita ? Colors.grey : kAppPrimary,
+      scaduta
+          ? Icons.warning_amber_rounded
+          : (s.isEntrata ? Icons.arrow_downward : Icons.event),
+      color: s.eseguita ? Colors.grey : (scaduta ? _rossoScadutaBordo : kAppPrimary),
       size: 32,
     );
 
@@ -316,7 +324,55 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
               },
             ),
           ),
+          const SizedBox(width: 6),
+          FilterChip(
+            label: const Text('Eseguite', style: TextStyle(fontSize: 11)),
+            selected: _mostraEseguite,
+            visualDensity: VisualDensity.compact,
+            onSelected: (v) => setState(() => _mostraEseguite = v),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildScadenzaCard(Scadenza s, DateFormat df) {
+    final scaduta = s.isScaduta && !s.eseguita;
+    final ritardo = s.giorniRitardo;
+    final ritardoTxt = scaduta ? ' • Scaduta $ritardo gg fa' : '';
+
+    return Card(
+      color: scaduta ? _rosaScadutaSfondo : Colors.white,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: scaduta ? _rossoScadutaBordo : Colors.grey.shade300,
+          width: scaduta ? 1.6 : 1.0,
+        ),
+      ),
+      child: ListTile(
+        onTap: () => _apriModifica(s),
+        leading: _buildAttivitaIcona(s),
+        title: Text(
+          s.titolo,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: scaduta ? _rossoScadutaBordo : Colors.black87,
+            decoration: s.eseguita ? TextDecoration.lineThrough : null,
+          ),
+        ),
+        subtitle: Text(
+          '${df.format(s.dataScadenza)}$ritardoTxt • ${s.categoria} • ${s.importoFormattato}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: scaduta ? _rossoScadutaBordo : null,
+            fontWeight: scaduta ? FontWeight.w600 : null,
+          ),
+        ),
       ),
     );
   }
@@ -342,6 +398,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
         final mostraDataHeader =
             i == 0 || !_stessoGiorno(lista[i - 1].dataScadenza, s.dataScadenza);
         final isOggi = _stessoGiorno(s.dataScadenza, DateTime.now());
+        final scaduta = s.isScaduta && !s.eseguita;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -354,7 +411,9 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: isOggi ? const Color(0xFF1A73E8) : const Color(0xFFE3F2FD),
+                        color: scaduta
+                            ? _rossoScadutaBordo
+                            : (isOggi ? const Color(0xFF1A73E8) : const Color(0xFFE3F2FD)),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -362,35 +421,14 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: isOggi ? Colors.white : kAppPrimary,
+                          color: (isOggi || scaduta) ? Colors.white : kAppPrimary,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-            Card(
-              color: Colors.white,
-              margin: const EdgeInsets.only(bottom: 10),
-              child: ListTile(
-                onTap: () => _apriModifica(s),
-                leading: _buildAttivitaIcona(s),
-                title: Text(
-                  s.titolo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    decoration: s.eseguita ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                subtitle: Text(
-                  '${df.format(s.dataScadenza)} • ${s.categoria} • ${s.importoFormattato}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
+            _buildScadenzaCard(s, df),
           ],
         );
       },
@@ -478,35 +516,10 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                     style: TextStyle(color: Colors.black54),
                   ),
                 )
-              : ListView.separated(
+              : ListView.builder(
                   padding: const EdgeInsets.all(12),
                   itemCount: eventiGiorno.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (ctx, i) {
-                    final s = eventiGiorno[i];
-                    return Card(
-                      color: Colors.white,
-                      margin: EdgeInsets.zero,
-                      child: ListTile(
-                        onTap: () => _apriModifica(s),
-                        leading: _buildAttivitaIcona(s),
-                        title: Text(
-                          s.titolo,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            decoration: s.eseguita ? TextDecoration.lineThrough : null,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${df.format(s.dataScadenza)} • ${s.categoria} • ${s.importoFormattato}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    );
-                  },
+                  itemBuilder: (ctx, i) => _buildScadenzaCard(eventiGiorno[i], df),
                 ),
         ),
       ],

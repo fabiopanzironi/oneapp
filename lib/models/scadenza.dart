@@ -44,6 +44,25 @@ class Scadenza {
   String get importoFormattato =>
       importo != null ? '€${importo!.toStringAsFixed(2)}' : 'Importo non indicato';
 
+  bool get isScaduta {
+    if (eseguita) return false;
+    final now = DateTime.now();
+    final oggi = DateTime(now.year, now.month, now.day);
+    final dataScad = DateTime(dataScadenza.year, dataScadenza.month, dataScadenza.day);
+    return dataScad.isBefore(oggi);
+  }
+
+  int get giorniRitardo {
+    if (!isScaduta) return 0;
+    final now = DateTime.now();
+    final oggi = DateTime(now.year, now.month, now.day);
+    final dataScad = DateTime(dataScadenza.year, dataScadenza.month, dataScadenza.day);
+    return oggi.difference(dataScad).inDays;
+  }
+
+  bool get richiedeRipetizioneSvegliaScaduta =>
+      !eseguita && attiva && isScaduta && svegliaAttiva;
+
   Scadenza copyWith({
     int? id,
     String? titolo,

@@ -16,8 +16,32 @@ Future<void> main() async {
   runApp(const OneApp());
 }
 
-class OneApp extends StatelessWidget {
+class OneApp extends StatefulWidget {
   const OneApp({super.key});
+
+  @override
+  State<OneApp> createState() => _OneAppState();
+}
+
+class _OneAppState extends State<OneApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AlarmService.instance.syncAllAlarmsFromDb();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

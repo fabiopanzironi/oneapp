@@ -27,6 +27,9 @@ class CalendarioScadenzeView extends StatefulWidget {
 }
 
 class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
+  static const Color _rossoScadutaBordo = Color(0xFFC62828);
+  static const Color _rosaScadutaSfondo = Color(0xFFFFEBEE);
+
   ModalitaCalendario _modalita = ModalitaCalendario.google;
   DateTime _meseCorrente = DateTime(DateTime.now().year, DateTime.now().month, 1);
   int _annoCorrente = DateTime.now().year;
@@ -36,7 +39,7 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
     DateTime.now().day,
   );
   bool _soloAttive = true;
-  bool _nascondiEseguite = false;
+  bool _nascondiEseguite = true; // Eseguite nascoste per default
 
   static const List<String> _giorniSettimana = [
     'Lun',
@@ -83,6 +86,9 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
   }
 
   Color _colorePerScadenza(Scadenza s) {
+    if (s.isScaduta && !s.eseguita) {
+      return _rossoScadutaBordo;
+    }
     if (widget.coloreCategoria != null) {
       return widget.coloreCategoria!(s.categoria);
     }
@@ -436,7 +442,6 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
   }
 
   Widget _buildModalitaAnno(ThemeData theme, ColorScheme colorScheme) {
-    final oggi = DateTime.now();
     return Column(
       children: [
         Padding(
@@ -551,6 +556,7 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
     ColorScheme colorScheme, {
     bool mostraData = false,
   }) {
+    final scaduta = s.isScaduta && !s.eseguita;
     final colore = _colorePerScadenza(s);
     final prefissoImporto = s.importo == null
         ? s.importoFormattato
@@ -558,11 +564,15 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
     final dataStr = DateFormat('dd/MM/yyyy', 'it_IT').format(s.dataScadenza);
 
     return Card(
+      color: scaduta ? _rosaScadutaSfondo : Colors.white,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colorScheme.outlineVariant),
+        side: BorderSide(
+          color: scaduta ? _rossoScadutaBordo : colorScheme.outlineVariant,
+          width: scaduta ? 1.6 : 1.0,
+        ),
       ),
       child: ListTile(
         onTap: widget.onTapScadenza != null ? () => widget.onTapScadenza!(s) : null,
@@ -576,7 +586,9 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
             : CircleAvatar(
                 backgroundColor: colore.withValues(alpha: 0.15),
                 child: Icon(
-                  s.isEntrata ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
+                  scaduta
+                      ? Icons.warning_amber_rounded
+                      : (s.isEntrata ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded),
                   color: colore,
                   size: 18,
                 ),
@@ -586,13 +598,16 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
           style: theme.textTheme.titleSmall?.copyWith(
             decoration: s.eseguita ? TextDecoration.lineThrough : null,
             fontWeight: FontWeight.w600,
+            color: scaduta ? _rossoScadutaBordo : null,
           ),
         ),
         subtitle: Text(
           mostraData
-              ? '$dataStr • ${s.categoria} • ${s.periodicita}'
+              ? '$dataStr${scaduta ? ' • Scaduta ${s.giorniRitardo} gg fa' : ''} • ${s.categoria}'
               : '${s.categoria} • ${s.oraSveglia} • ${s.periodicita}',
-          style: theme.textTheme.bodySmall,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scaduta ? _rossoScadutaBordo : null,
+          ),
         ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
