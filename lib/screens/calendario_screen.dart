@@ -12,6 +12,8 @@ import 'nuova_scadenza_screen.dart';
 
 enum _ModalitaCalendario { lista, calendario, anno }
 
+enum _FiltroStatoReminder { tutte, attive, scadute, eseguite }
+
 class CalendarioScreen extends StatefulWidget {
   final VoidCallback? onOpenDatabase;
 
@@ -31,6 +33,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   List<Scadenza> _scadenze = [];
   Map<String, String> _categoryIcons = {};
   bool _loading = true;
+  _FiltroStatoReminder _filtroStato = _FiltroStatoReminder.tutte;
   bool _mostraEseguite = false;
 
   _ModalitaCalendario _modalita = _ModalitaCalendario.calendario;
@@ -118,7 +121,21 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   List<Scadenza> get _scadenzeOrdinate {
-    final copie = _scadenze.where((s) => _mostraEseguite || !s.eseguita).toList();
+    final copie = _scadenze.where((s) {
+      if (s.eseguita) {
+        return _filtroStato == _FiltroStatoReminder.eseguite || _mostraEseguite;
+      }
+      switch (_filtroStato) {
+        case _FiltroStatoReminder.tutte:
+          return true;
+        case _FiltroStatoReminder.attive:
+          return s.attiva && !s.isScaduta;
+        case _FiltroStatoReminder.scadute:
+          return s.attiva && s.isScaduta;
+        case _FiltroStatoReminder.eseguite:
+          return false;
+      }
+    }).toList();
     copie.sort((a, b) => a.dataScadenza.compareTo(b.dataScadenza));
     return copie;
   }
@@ -394,6 +411,10 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
               child: Column(
                 children: [
                   _buildSelettoreVista(),
+                  _buildStatoFilterBar(
+                    scaduteCount: _scadenze.where((s) => !s.eseguita && s.attiva && s.isScaduta).length,
+                    eseguiteCount: _scadenze.where((s) => s.eseguita).length,
+                  ),
                   Expanded(
                     child: switch (_modalita) {
                       _ModalitaCalendario.lista => _buildVistaLista(),
@@ -470,14 +491,110 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
               },
             ),
           ),
-          const SizedBox(width: 6),
-          FilterChip(
-            label: const Text('Eseguite', style: TextStyle(fontSize: 11)),
-            selected: _mostraEseguite,
-            visualDensity: VisualDensity.compact,
-            onSelected: (v) => setState(() => _mostraEseguite = v),
-          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildStatoFilterBar({
+    required int scaduteCount,
+    required int eseguiteCount,
+  }) {
+    const bluNonScaduta = Color(0xFF1565C0);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            ChoiceChip(
+              label: const Text('Tutte'),
+              selected: _filtroStato == _FiltroStatoReminder.tutte && !_mostraEseguite,
+              selectedColor: const Color(0xFF37474F),
+              labelStyle: TextStyle(
+                color: (_filtroStato == _FiltroStatoReminder.tutte && !_mostraEseguite)
+                    ? Colors.white
+                    : Colors.black87,
+                fontWeight: FontWeight.w600,
+              ),
+              onSelected: (_) => setState(() {
+                _filtroStato = _FiltroStatoReminder.tutte;
+                _mostraEseguite = false;
+              }),
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: const Text('Attive'),
+              selected: _filtroStato == _FiltroStatoReminder.attive,
+              selectedColor: bluNonScaduta,
+              labelStyle: TextStyle(
+                color: _filtroStato == _FiltroStatoReminder.attive ? Colors.white : Colors.black87,
+                fontWeight: FontWeight.w600,
+              ),
+              onSelected: (_) => setState(() {
+                _filtroStato = _FiltroStatoReminder.attive;
+                _mostraEseguite = false;
+              }),
+            ),
+            const SizedBox(width: 8),
+            ChoiceChip(
+              label: Text(scaduteCount > 0 ? 'Scadute ($scaduteCount)' : 'Scadute'),
+              selected: _filtroStato == _FiltroStatoReminder.scadute,
+              selectedColor: _rossoScadutaBordo,
+              backgroundColor: scaduteCount > 0 ? _rosaScadutaSfondo : Colors.white,
+              side: BorderSide(
+                color: scaduteCount > 0 ? _rossoScadutaBordo : Colors.grey.shade300,
+              ),
+              labelStyle: TextStyle(
+                color: _filtroStato == _FiltroStatoReminder.scadute
+                    ? Colors.white
+                    : (scaduteCount > 0 ? _rossoScadutaBordo : Colors.black87),
+                fontWeight: FontWeight.bold,
+              ),
+              onSelected: (_) => setState(() {
+                _filtroStato = _FiltroStatoReminder.scadute;
+                _mostraEseguite = false;
+              }),
+            ),
+            const SizedBox(width: 8),
+            FilterChip(
+              avatar: Icon(
+                _mostraEseguite || _filtroStato == _FiltroStatoReminder.eseguite
+                    ? Icons.visibility
+                    : Icons.visibility_off,
+                size: 16,
+                color: (_mostraEseguite || _filtroStato == _FiltroStatoReminder.eseguite)
+                    ? Colors.white
+                    : Colors.black54,
+              ),
+              label: Text(
+                eseguiteCount > 0 ? 'Eseguite ($eseguiteCount)' : 'Eseguite (Nascoste)',
+              ),
+              selected: _mostraEseguite || _filtroStato == _FiltroStatoReminder.eseguite,
+              selectedColor: const Color(0xFF455A64),
+              labelStyle: TextStyle(
+                color: (_mostraEseguite || _filtroStato == _FiltroStatoReminder.eseguite)
+                    ? Colors.white
+                    : Colors.black54,
+                fontWeight: FontWeight.w600,
+              ),
+              onSelected: (selected) => setState(() {
+                _mostraEseguite = selected;
+                if (selected) {
+                  _filtroStato = _FiltroStatoReminder.eseguite;
+                } else if (_filtroStato == _FiltroStatoReminder.eseguite) {
+                  _filtroStato = _FiltroStatoReminder.tutte;
+                }
+              }),
+            ),
+          ],
+        ),
       ),
     );
   }
