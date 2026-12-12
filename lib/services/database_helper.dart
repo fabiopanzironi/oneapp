@@ -589,6 +589,48 @@ class DatabaseHelper {
     return true;
   }
 
+  Future<bool> renameCategoriaDb(String oldName, String newName) async {
+    final oldClean = oldName.trim();
+    final newClean = newName.trim();
+    if (oldClean.isEmpty || newClean.isEmpty) return false;
+    final db = await database;
+
+    if (oldClean.toLowerCase() != newClean.toLowerCase()) {
+      final dup = await db.query(
+        'categorie',
+        where: 'LOWER(TRIM(nome)) = LOWER(?)',
+        whereArgs: [newClean],
+        limit: 1,
+      );
+      if (dup.isNotEmpty) {
+        return false;
+      }
+    }
+
+    await db.transaction((txn) async {
+      final updatedRows = await txn.update(
+        'categorie',
+        {'nome': newClean},
+        where: 'LOWER(TRIM(nome)) = LOWER(?)',
+        whereArgs: [oldClean],
+      );
+      if (updatedRows == 0) {
+        await txn.insert(
+          'categorie',
+          {'nome': newClean},
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+      await txn.update(
+        'scadenze',
+        {'categoria': newClean},
+        where: 'LOWER(TRIM(categoria)) = LOWER(?)',
+        whereArgs: [oldClean],
+      );
+    });
+    return true;
+  }
+
   Future<int> insertCard(FedeltaCard card) async {
     final db = await database;
     final maxRes = await db.rawQuery(

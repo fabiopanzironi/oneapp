@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart';
 import '../models/scadenza.dart';
 
 class FormScadenzaResult {
@@ -9,7 +8,6 @@ class FormScadenzaResult {
   FormScadenzaResult(this.scadenza, {this.elimina = false});
 }
 
-/// Modulo unico di inserimento e modifica condiviso tra Dashboard, Elenco e Calendario Outlook.
 Future<FormScadenzaResult?> mostraFormScadenza(
   BuildContext context, {
   Scadenza? esistente,
@@ -42,33 +40,45 @@ class _ScadenzaFormDialog extends StatefulWidget {
 }
 
 class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
+  static const List<String> _categorieDefault = [
+    'Bollette',
+    'Casa',
+    'Abbonamenti',
+    'Auto e Moto',
+    'Salute',
+    'Lavoro',
+    'Fisco',
+    'Altro',
+  ];
+
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _titoloCtrl;
   late TextEditingController _importoCtrl;
   late TextEditingController _noteCtrl;
   late String _categoria;
-  late String _direzione;
+  late bool _isEntrata;
   late DateTime _dataScadenza;
-  late String _ricorrenza;
+  late String _periodicita;
   late int _giorniPreavviso;
-  late bool _reminderGiornaliero;
+  late bool _svegliaAttiva;
 
   @override
   void initState() {
     super.initState();
     final e = widget.esistente;
-    final catInit = e?.categoria ?? widget.categoriaIniziale ?? 'utenza';
-    final catInfo = infoCategoria(catInit);
+    final catInit = e?.categoria ?? widget.categoriaIniziale ?? 'Bollette';
 
     _titoloCtrl = TextEditingController(text: e?.titolo ?? '');
-    _importoCtrl = TextEditingController(text: e?.importo != null ? e!.importo!.toStringAsFixed(2) : '');
+    _importoCtrl = TextEditingController(
+      text: e?.importo != null ? e!.importo!.toStringAsFixed(2) : '',
+    );
     _noteCtrl = TextEditingController(text: e?.note ?? '');
-    _categoria = catInit;
-    _direzione = e?.direzione ?? catInfo.direzioneDefault;
+    _categoria = catInit.trim().isEmpty ? 'Bollette' : catInit.trim();
+    _isEntrata = e?.isEntrata ?? false;
     _dataScadenza = e?.dataScadenza ?? widget.dataIniziale ?? DateTime.now();
-    _ricorrenza = e?.ricorrenza ?? catInfo.ricorrenzaDefault;
-    _giorniPreavviso = e?.giorniPreavviso ?? 7;
-    _reminderGiornaliero = e?.reminderGiornaliero ?? true;
+    _periodicita = e?.periodicita ?? 'Una tantum';
+    _giorniPreavviso = e?.giorniPreavviso ?? 1;
+    _svegliaAttiva = e?.svegliaAttiva ?? true;
   }
 
   @override
@@ -84,7 +94,7 @@ class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
       context: context,
       initialDate: _dataScadenza,
       firstDate: DateTime(2020),
-      lastDate: DateTime(2040),
+      lastDate: DateTime(2100),
     );
     if (picked != null) {
       setState(() => _dataScadenza = picked);
@@ -93,36 +103,39 @@ class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
 
   void _salva() {
     if (!_formKey.currentState!.validate()) return;
-    final impParsed = double.tryParse(_importoCtrl.text.trim().replaceAll(',', '.'));
-    final now = DateTime.now().toUtc();
+    final rawImporto = _importoCtrl.text.trim().replaceAll(',', '.');
+    final parsedImporto = rawImporto.isEmpty ? null : double.tryParse(rawImporto);
+    final e = widget.esistente;
 
-    final risultato = widget.esistente != null
-        ? widget.esistente!.copyWith(
+    final risultato = e != null
+        ? e.copyWith(
             titolo: _titoloCtrl.text.trim(),
             categoria: _categoria,
-            direzione: _direzione,
-            importo: impParsed,
-            clearImporto: impParsed == null,
+            importo: parsedImporto,
+            clearImporto: parsedImporto == null,
+            isEntrata: _isEntrata,
             dataScadenza: _dataScadenza,
-            ricorrenza: _ricorrenza,
-            giorniPreavviso: _giorniPreavviso,
-            reminderGiornaliero: _reminderGiornaliero,
+            periodicita: _periodicita,
+            minutiAnticipoSveglia: _giorniPreavviso * 1440,
+            svegliaAnticipoAttiva: _giorniPreavviso > 0,
+            svegliaAttiva: _svegliaAttiva,
             note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
-            updatedAt: now,
+            clearNote: _noteCtrl.text.trim().isEmpty,
           )
         : Scadenza(
-            id: const Uuid().v4(),
             titolo: _titoloCtrl.text.trim(),
             categoria: _categoria,
-            direzione: _direzione,
-            importo: impParsed,
+            importo: parsedImporto,
+            isEntrata: _isEntrata,
+            periodicita: _periodicita,
             dataScadenza: _dataScadenza,
-            ricorrenza: _ricorrenza,
-            giorniPreavviso: _giorniPreavviso,
-            reminderGiornaliero: _reminderGiornaliero,
-            stato: 'aperta',
+            svegliaAnticipoAttiva: _giorniPreavviso > 0,
+            minutiAnticipoSveglia: _giorniPreavviso * 1440,
+            svegliaAttiva: _svegliaAttiva,
+            oraSveglia: '09:00',
+            eseguita: false,
+            attiva: true,
             note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
-            updatedAt: now,
           );
 
     Navigator.of(context).pop(FormScadenzaResult(risultato));
@@ -130,76 +143,55 @@ class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final dataLabel =
+        '${_dataScadenza.day.toString().padLeft(2, '0')}/${_dataScadenza.month.toString().padLeft(2, '0')}/${_dataScadenza.year}';
+    final catItems = {
+      ..._categorieDefault,
+      _categoria,
+    }.toList();
+
     return AlertDialog(
-      title: Row(
-        children: [
-          const Icon(Icons.edit_calendar, color: Colors.indigo),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              widget.esistente == null ? 'Configurazione Rapida Scadenza' : 'Modifica Scadenza',
-              style: const TextStyle(fontSize: 18),
-            ),
-          ),
-        ],
-      ),
+      title: Text(widget.esistente == null ? 'Nuova Scadenza' : 'Modifica Scadenza'),
       content: SizedBox(
-        width: 480,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextFormField(
                   controller: _titoloCtrl,
                   decoration: const InputDecoration(
                     labelText: 'Titolo *',
-                    hintText: 'Es. Bolletta Luce, Bollo Auto, Retta Papà',
                     border: OutlineInputBorder(),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty) ? 'Inserisci un titolo' : null,
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _categoria,
+                  initialValue: _categoria,
                   decoration: const InputDecoration(
                     labelText: 'Categoria',
                     border: OutlineInputBorder(),
                   ),
-                  items: kCategorieScadenze
-                      .map((c) => DropdownMenuItem(
-                            value: c.codice,
-                            child: Row(
-                              children: [
-                                Icon(c.icona, size: 18, color: c.colore),
-                                const SizedBox(width: 8),
-                                Text(c.etichetta),
-                              ],
-                            ),
-                          ))
+                  items: catItems
+                      .map((c) => DropdownMenuItem<String>(value: c, child: Text(c)))
                       .toList(),
                   onChanged: (val) {
-                    if (val == null) return;
-                    final info = infoCategoria(val);
-                    setState(() {
-                      _categoria = val;
-                      if (widget.esistente == null) {
-                        _direzione = info.direzioneDefault;
-                        _ricorrenza = info.ricorrenzaDefault;
-                      }
-                    });
+                    if (val != null) {
+                      setState(() => _categoria = val);
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
-                SegmentedButton<String>(
+                SegmentedButton<bool>(
                   segments: const [
-                    ButtonSegment(value: 'uscita', label: Text('Uscita (Da pagare)'), icon: Icon(Icons.arrow_upward)),
-                    ButtonSegment(value: 'entrata', label: Text('Entrata (Da incassare)'), icon: Icon(Icons.arrow_downward)),
+                    ButtonSegment<bool>(value: false, label: Text('Uscita')),
+                    ButtonSegment<bool>(value: true, label: Text('Entrata')),
                   ],
-                  selected: {_direzione},
-                  onSelectionChanged: (s) => setState(() => _direzione = s.first),
+                  selected: {_isEntrata},
+                  onSelectionChanged: (s) => setState(() => _isEntrata = s.first),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -210,21 +202,15 @@ class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(
                           labelText: 'Importo (€)',
-                          hintText: 'Opzionale',
                           border: OutlineInputBorder(),
                         ),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12)),
-                        onPressed: _scegliData,
-                        icon: const Icon(Icons.calendar_today, size: 18),
-                        label: Text(
-                          '${_dataScadenza.day.toString().padLeft(2, '0')}/${_dataScadenza.month.toString().padLeft(2, '0')}/${_dataScadenza.year}',
-                        ),
-                      ),
+                    OutlinedButton.icon(
+                      onPressed: _scegliData,
+                      icon: const Icon(Icons.calendar_today, size: 16),
+                      label: Text(dataLabel),
                     ),
                   ],
                 ),
@@ -233,33 +219,39 @@ class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _ricorrenza,
-                        decoration: const InputDecoration(labelText: 'Ricorrenza', border: OutlineInputBorder()),
+                        initialValue: _periodicita,
+                        decoration: const InputDecoration(
+                          labelText: 'Periodicità',
+                          border: OutlineInputBorder(),
+                        ),
                         items: const [
-                          DropdownMenuItem(value: 'una_tantum', child: Text('Una tantum')),
-                          DropdownMenuItem(value: 'mensile', child: Text('Mensile')),
-                          DropdownMenuItem(value: 'bimestrale', child: Text('Bimestrale')),
-                          DropdownMenuItem(value: 'trimestrale', child: Text('Trimestrale')),
-                          DropdownMenuItem(value: 'semestrale', child: Text('Semestrale')),
-                          DropdownMenuItem(value: 'annuale', child: Text('Annuale')),
+                          DropdownMenuItem(value: 'Una tantum', child: Text('Una tantum')),
+                          DropdownMenuItem(value: 'Mensile', child: Text('Mensile')),
+                          DropdownMenuItem(value: 'Bimestrale', child: Text('Bimestrale')),
+                          DropdownMenuItem(value: 'Trimestrale', child: Text('Trimestrale')),
+                          DropdownMenuItem(value: 'Semestrale', child: Text('Semestrale')),
+                          DropdownMenuItem(value: 'Annuale', child: Text('Annuale')),
                         ],
-                        onChanged: (v) => setState(() => _ricorrenza = v ?? 'una_tantum'),
+                        onChanged: (v) => setState(() => _periodicita = v ?? 'Una tantum'),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: DropdownButtonFormField<int>(
-                        value: _giorniPreavviso,
-                        decoration: const InputDecoration(labelText: 'Preavviso', border: OutlineInputBorder()),
+                        initialValue: _giorniPreavviso,
+                        decoration: const InputDecoration(
+                          labelText: 'Preavviso',
+                          border: OutlineInputBorder(),
+                        ),
                         items: const [
                           DropdownMenuItem(value: 0, child: Text('Il giorno stesso')),
+                          DropdownMenuItem(value: 1, child: Text('1 giorno prima')),
                           DropdownMenuItem(value: 3, child: Text('3 giorni prima')),
                           DropdownMenuItem(value: 5, child: Text('5 giorni prima')),
                           DropdownMenuItem(value: 7, child: Text('7 giorni prima')),
                           DropdownMenuItem(value: 15, child: Text('15 giorni prima')),
-                          DropdownMenuItem(value: 30, child: Text('30 giorni prima')),
                         ],
-                        onChanged: (v) => setState(() => _giorniPreavviso = v ?? 7),
+                        onChanged: (v) => setState(() => _giorniPreavviso = v ?? 1),
                       ),
                     ),
                   ],
@@ -267,16 +259,15 @@ class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Reminder giornaliero fino a completamento'),
-                  subtitle: const Text('Notifica ogni giorno alle 09:00 finché non premi Eseguito'),
-                  value: _reminderGiornaliero,
-                  onChanged: (v) => setState(() => _reminderGiornaliero = v),
+                  title: const Text('Sveglia attiva'),
+                  value: _svegliaAttiva,
+                  onChanged: (v) => setState(() => _svegliaAttiva = v),
                 ),
                 TextFormField(
                   controller: _noteCtrl,
                   maxLines: 2,
                   decoration: const InputDecoration(
-                    labelText: 'Note (IBAN, targa, riferimenti)',
+                    labelText: 'Note',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -289,7 +280,8 @@ class _ScadenzaFormDialogState extends State<_ScadenzaFormDialog> {
         if (widget.esistente != null)
           TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: Colors.red),
-            onPressed: () => Navigator.of(context).pop(FormScadenzaResult(widget.esistente!, elimina: true)),
+            onPressed: () => Navigator.of(context)
+                .pop(FormScadenzaResult(widget.esistente!, elimina: true)),
             icon: const Icon(Icons.delete_outline, size: 18),
             label: const Text('Elimina'),
           ),

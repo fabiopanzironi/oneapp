@@ -39,6 +39,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   late TextEditingController _importoCtrl;
   late TextEditingController _noteCtrl;
   String? _imagePath;
+  bool _iconaPersonalizzataUtente = false;
   String? _allegatoPath;
   bool _allegatoEsisteSuDisco = false;
 
@@ -232,7 +233,10 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       }
 
       if (!mounted) return;
-      setState(() => _imagePath = savedPath);
+      setState(() {
+        _imagePath = savedPath;
+        _iconaPersonalizzataUtente = true;
+      });
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -369,7 +373,10 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       );
 
       if (selected != null && mounted) {
-        setState(() => _imagePath = selected);
+        setState(() {
+          _imagePath = selected;
+          _iconaPersonalizzataUtente = true;
+        });
       }
     } catch (e) {
       if (!mounted) return;
@@ -581,10 +588,14 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       context,
       onCreated: (created) async {
         final cats = await CategoryService.instance.getCategories();
+        final catIcon = await CategoryService.instance.getCategoryIcon(created);
         if (!mounted) return;
         setState(() {
           _categorie = cats;
           _categoria = created;
+          if (!_iconaPersonalizzataUtente && catIcon != null && catIcon.isNotEmpty) {
+            _imagePath = catIcon;
+          }
         });
       },
     );
@@ -898,9 +909,18 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                 ),
               ),
               items: catItems.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-              onChanged: (val) {
+              onChanged: (val) async {
                 if (val == null) return;
-                setState(() => _categoria = val);
+                final catIcon = await CategoryService.instance.getCategoryIcon(val);
+                if (!mounted) return;
+                setState(() {
+                  _categoria = val;
+                  if (!_iconaPersonalizzataUtente &&
+                      catIcon != null &&
+                      catIcon.trim().isNotEmpty) {
+                    _imagePath = catIcon.trim();
+                  }
+                });
               },
             ),
             const SizedBox(height: 16),

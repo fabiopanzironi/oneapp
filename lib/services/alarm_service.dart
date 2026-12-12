@@ -171,7 +171,7 @@ class AlarmService {
           await _plugin.zonedSchedule(
             _notificationIdFor(s.id!, offset: 0),
             'Scadenza: ${s.titolo}',
-            '${s.categoria} • ${s.importoFormattato} • Ore ${_normalizeOra(s.oraSveglia)}',
+            '${s.categoria}${s.importo != null ? ' • ${s.importoFormattato}' : ''} • Ore ${_normalizeOra(s.oraSveglia)}',
             targetDt,
             details,
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,

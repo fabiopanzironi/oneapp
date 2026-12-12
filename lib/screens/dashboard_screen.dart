@@ -29,9 +29,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   List<Scadenza> _scadenze = [];
   List<String> _categorie = [];
+  Map<String, String> _categoryIcons = {};
   String _filtroCategoria = 'Tutte';
 
-  // Default: eseguiti nascosti; visibili solo Attive + Scadute (filtro "Tutte" non eseguite)
   _FiltroStatoReminder _filtroStato = _FiltroStatoReminder.tutte;
   bool _mostraEseguite = false;
   bool _ripetiSveglieScadute = true;
@@ -89,16 +89,19 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             .timeout(const Duration(seconds: 4), onTimeout: () => <String>[]),
         AlarmService.instance.getRipetiSveglieScadute(),
         AlarmService.instance.getAllertaMultiplaAvvio(),
+        CategoryService.instance.getAllCategoryIcons(),
       ]);
       if (!mounted) return;
       final scadenze = results[0] as List<Scadenza>;
       final cats = results[1] as List<String>;
       final ripetiScadute = results[2] as bool;
       final allertaMultipla = results[3] as bool;
+      final catIcons = results[4] as Map<String, String>;
 
       setState(() {
         _scadenze = scadenze;
         _categorie = cats;
+        _categoryIcons = catIcons;
         _ripetiSveglieScadute = ripetiScadute;
         _allertaMultiplaAvvio = allertaMultipla;
         if (_filtroCategoria != 'Tutte' && !_categorie.contains(_filtroCategoria)) {
@@ -476,86 +479,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     );
   }
 
-  Future<void> _aggiungiCategoria() async {
-    await CategoryService.instance.showAddCategoryDialog(
-      context,
-      onCreated: (created) async {
-        await _loadData();
-        if (!mounted) return;
-        setState(() => _filtroCategoria = created);
-      },
-    );
-  }
-
-  Future<void> _gestisciCategorie() async {
-    await CategoryService.instance.showManageCategoriesDialog(
-      context,
-      onChanged: () async {
-        await _loadData();
-      },
-    );
-  }
-
-  Future<void> _eliminaCategoriaChip(String cat) async {
-    final count = await CategoryService.instance.countAssociatedActivities(cat);
-    if (count > 0) {
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Eliminazione non consentita'),
-          content: Text(
-            'La categoria "$cat" ha $count attività associate e non può essere eliminata.',
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-
-    if (!mounted) return;
-    final conferma = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Conferma eliminazione'),
-        content: Text('Vuoi davvero eliminare la categoria "$cat"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annulla'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: kAppDanger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Elimina'),
-          ),
-        ],
-      ),
-    );
-    if (conferma != true) return;
-
-    final deleted = await CategoryService.instance.deleteCategory(cat);
-    await _loadData();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          deleted
-              ? 'Categoria "$cat" eliminata.'
-              : 'Impossibile eliminare "$cat": ha attività associate.',
-        ),
-      ),
-    );
-  }
-
   Future<void> _modificaScadenza(Scadenza s) async {
     final updated = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => ModificaScadenzaScreen(scadenza: s)),
@@ -566,9 +489,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   String _testoImportoChiaro(Scadenza s) {
+    if (s.importo == null) return '';
     final raw = s.importoFormattato.trim();
     if (raw.isEmpty || raw.toLowerCase().contains('da definire')) {
-      return 'Importo non indicato';
+      return '';
     }
     return raw;
   }
@@ -594,12 +518,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     final gruppiMultipli = gruppiSveglieOggi.where((g) => g.count > 1).toList();
 
     final filtrate = _scadenze.where((s) {
-      // Filtro categoria
       if (_filtroCategoria != 'Tutte' && s.categoria != _filtroCategoria) {
         return false;
       }
 
-      // Eseguite nascoste per default salvo filtro esplicito
       if (s.eseguita) {
         return _filtroStato == _FiltroStatoReminder.eseguite || _mostraEseguite;
       }
@@ -616,24 +538,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       }
     }).toList()
       ..sort((a, b) {
-        // Porta in cima le scadute non eseguite, poi ordine cronologico
         if (a.isScaduta != b.isScaduta) {
           return a.isScaduta ? -1 : 1;
         }
         return a.dataScadenza.compareTo(b.dataScadenza);
       });
 
-    final filterItems = ['Tutte', ..._categorie];
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
         actions: [
-          IconButton(
-            icon: const Icon(Icons.folder_open),
-            tooltip: 'Gestisci Categorie',
-            onPressed: _gestisciCategorie,
-          ),
           IconButton(
             icon: const Icon(Icons.tune),
             tooltip: 'Filtri e impostazioni sveglie',
@@ -682,11 +597,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 ),
             ],
           ),
-          IconButton(
-            icon: const Icon(Icons.storage),
-            tooltip: 'Database / Importa & Esporta DB',
-            onPressed: widget.onOpenSync,
-          ),
         ],
       ),
       body: RefreshIndicator(
@@ -714,49 +624,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               eseguiteCount: eseguiteList.length,
             ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Categorie', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                TextButton.icon(
-                  onPressed: _aggiungiCategoria,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Nuova'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: filterItems.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final cat = filterItems[index];
-                  final selected = _filtroCategoria == cat;
-                  final canDelete = cat != 'Tutte' &&
-                      !_scadenze.any((s) => s.categoria.trim().toLowerCase() == cat.toLowerCase());
-                  return InputChip(
-                    label: Text(cat),
-                    selected: selected,
-                    selectedColor: const Color(0xFF37474F),
-                    backgroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: Colors.grey.shade300),
-                    ),
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : Colors.black87,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    onPressed: () => setState(() => _filtroCategoria = cat),
-                    onDeleted: canDelete ? () => _eliminaCategoriaChip(cat) : null,
-                    deleteIconColor: selected ? Colors.white70 : kAppDanger,
-                  );
-                },
-              ),
-            ),
+
             const SizedBox(height: 16),
             if (filtrate.isEmpty)
               Container(
@@ -1052,7 +920,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       size: 34,
     );
 
-    final path = s.imagePath;
+    final path = (s.imagePath != null && s.imagePath!.trim().isNotEmpty)
+        ? s.imagePath!.trim()
+        : _categoryIcons[s.categoria.trim().toLowerCase()];
     if (path == null || path.trim().isEmpty) {
       return SizedBox(width: 44, height: 44, child: Center(child: fallbackIcon));
     }
@@ -1099,8 +969,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         ? ' • Scaduta ${ritardo == 1 ? '1 giorno fa' : '$ritardo giorni fa'}'
         : '';
 
+    final importoSegmento = importoTesto.isNotEmpty ? ' • $importoTesto' : '';
     final infoEstesa =
-        '${s.categoria} • Scade ${df.format(s.dataScadenza)}$ritardoLabel • $importoTesto$statoTag';
+        '${s.categoria} • Scade ${df.format(s.dataScadenza)}$ritardoLabel$importoSegmento$statoTag';
 
     return Card(
       color: scaduta ? _rosaScadutaSfondo : Colors.white,

@@ -115,7 +115,7 @@ class LocalDatabaseService {
   }
 
   Future<void> softDeleteScadenza(Scadenza item) async {
-    final deleted = item.copyWith(isDeleted: true, updatedAt: DateTime.now().toUtc());
+    final deleted = item.copyWith(attiva: false);
     await upsertScadenza(deleted);
   }
 

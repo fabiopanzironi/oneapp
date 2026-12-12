@@ -64,6 +64,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   TimeOfDay _oraSveglia = const TimeOfDay(hour: 9, minute: 0);
 
   String? _imagePath;
+  bool _iconaPersonalizzataUtente = false;
   String? _allegatoPath;
   String _selectedOccorrenzaId = '6_mesi';
 
@@ -157,12 +158,22 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
   Future<void> _loadCategories() async {
     final cats = await CategoryService.instance.getCategories();
     if (!mounted) return;
+    String? nextCat = _categoria;
+    if (nextCat == null && cats.isNotEmpty) {
+      nextCat = cats.contains('Altro') ? 'Altro' : cats.first;
+    } else if (nextCat != null && !cats.contains(nextCat)) {
+      nextCat = cats.isNotEmpty ? cats.first : null;
+    }
+    String? catIcon;
+    if (!_iconaPersonalizzataUtente && nextCat != null) {
+      catIcon = await CategoryService.instance.getCategoryIcon(nextCat);
+    }
+    if (!mounted) return;
     setState(() {
       _categorie = cats;
-      if (_categoria == null && cats.isNotEmpty) {
-        _categoria = cats.contains('Altro') ? 'Altro' : cats.first;
-      } else if (_categoria != null && !cats.contains(_categoria)) {
-        _categoria = cats.isNotEmpty ? cats.first : null;
+      _categoria = nextCat;
+      if (!_iconaPersonalizzataUtente && catIcon != null && catIcon.isNotEmpty) {
+        _imagePath = catIcon;
       }
     });
   }
@@ -172,10 +183,14 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
       context,
       onCreated: (created) async {
         final cats = await CategoryService.instance.getCategories();
+        final catIcon = await CategoryService.instance.getCategoryIcon(created);
         if (!mounted) return;
         setState(() {
           _categorie = cats;
           _categoria = created;
+          if (!_iconaPersonalizzataUtente) {
+            _imagePath = (catIcon != null && catIcon.isNotEmpty) ? catIcon : null;
+          }
         });
       },
     );
@@ -221,7 +236,10 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
       }
 
       if (!mounted) return;
-      setState(() => _imagePath = savedPath);
+      setState(() {
+        _imagePath = savedPath;
+        _iconaPersonalizzataUtente = true;
+      });
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -358,7 +376,10 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
       );
 
       if (selected != null && mounted) {
-        setState(() => _imagePath = selected);
+        setState(() {
+          _imagePath = selected;
+          _iconaPersonalizzataUtente = true;
+        });
       }
     } catch (e) {
       if (!mounted) return;
@@ -851,8 +872,18 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
                 ),
               ),
               items: catItems.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => _categoria = v);
+              onChanged: (v) async {
+                if (v == null) return;
+                final catIcon = await CategoryService.instance.getCategoryIcon(v);
+                if (!mounted) return;
+                setState(() {
+                  _categoria = v;
+                  if (!_iconaPersonalizzataUtente &&
+                      catIcon != null &&
+                      catIcon.trim().isNotEmpty) {
+                    _imagePath = catIcon.trim();
+                  }
+                });
               },
             ),
             const SizedBox(height: 16),

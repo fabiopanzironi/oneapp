@@ -559,7 +559,7 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
     final scaduta = s.isScaduta && !s.eseguita;
     final colore = _colorePerScadenza(s);
     final prefissoImporto = s.importo == null
-        ? s.importoFormattato
+        ? ''
         : '${s.isEntrata ? '+' : '-'}${s.importoFormattato}';
     final dataStr = DateFormat('dd/MM/yyyy', 'it_IT').format(s.dataScadenza);
 
@@ -613,13 +613,14 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(
-              prefissoImporto,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colore,
+            if (prefissoImporto.isNotEmpty)
+              Text(
+                prefissoImporto,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colore,
+                ),
               ),
-            ),
             if (s.allegatoPath != null || s.imagePath != null)
               Icon(
                 Icons.attach_file_rounded,

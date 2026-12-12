@@ -2,6 +2,7 @@ class Scadenza {
   final int? id;
   final String titolo;
   final String categoria;
+  final String? categoriaIconaPath;
   final double? importo;
   final bool isEntrata;
   final String periodicita;
@@ -22,6 +23,7 @@ class Scadenza {
     this.id,
     required this.titolo,
     required this.categoria,
+    this.categoriaIconaPath,
     this.importo,
     required this.isEntrata,
     required this.periodicita,
@@ -42,7 +44,7 @@ class Scadenza {
   double get importoCalcolo => importo ?? 0.0;
 
   String get importoFormattato =>
-      importo != null ? '€${importo!.toStringAsFixed(2)}' : 'Importo non indicato';
+      importo != null ? '€${importo!.toStringAsFixed(2)}' : '';
 
   bool get isScaduta {
     if (eseguita) return false;
@@ -63,10 +65,23 @@ class Scadenza {
   bool get richiedeRipetizioneSvegliaScaduta =>
       !eseguita && attiva && isScaduta && svegliaAttiva;
 
+  String get direzione => isEntrata ? 'entrata' : 'uscita';
+  String get ricorrenza => periodicita;
+  int get giorniPreavviso => minutiAnticipoSveglia ~/ 1440;
+  bool get reminderGiornaliero => svegliaAttiva;
+  String get stato => eseguita ? 'completata' : 'aperta';
+  DateTime? get completataIl => eseguita ? dataScadenza : null;
+  DateTime get updatedAt => dataScadenza;
+  bool get isDeleted => !attiva;
+  bool get richiedeReminderOggi => !eseguita && attiva && svegliaAttiva;
+
+
   Scadenza copyWith({
     int? id,
     String? titolo,
     String? categoria,
+    String? categoriaIconaPath,
+    bool clearCategoriaIcona = false,
     double? importo,
     bool clearImporto = false,
     bool? isEntrata,
@@ -78,6 +93,10 @@ class Scadenza {
     String? oraSveglia,
     bool? eseguita,
     bool? attiva,
+    String? stato,
+    DateTime? completataIl,
+    DateTime? updatedAt,
+    bool? isDeleted,
     String? serieId,
     bool? synced,
     String? imagePath,
@@ -87,10 +106,15 @@ class Scadenza {
     String? note,
     bool clearNote = false,
   }) {
+    final nextEseguita = eseguita ?? (stato != null ? stato == 'completata' : null);
+    final nextAttiva = attiva ?? (isDeleted != null ? !isDeleted : null);
     return Scadenza(
       id: id ?? this.id,
       titolo: titolo ?? this.titolo,
       categoria: categoria ?? this.categoria,
+      categoriaIconaPath: clearCategoriaIcona
+          ? null
+          : (categoriaIconaPath ?? this.categoriaIconaPath),
       importo: clearImporto ? null : (importo ?? this.importo),
       isEntrata: isEntrata ?? this.isEntrata,
       periodicita: periodicita ?? this.periodicita,
@@ -99,8 +123,8 @@ class Scadenza {
       minutiAnticipoSveglia: minutiAnticipoSveglia ?? this.minutiAnticipoSveglia,
       svegliaAttiva: svegliaAttiva ?? this.svegliaAttiva,
       oraSveglia: oraSveglia ?? this.oraSveglia,
-      eseguita: eseguita ?? this.eseguita,
-      attiva: attiva ?? this.attiva,
+      eseguita: nextEseguita ?? this.eseguita,
+      attiva: nextAttiva ?? this.attiva,
       serieId: serieId ?? this.serieId,
       synced: synced ?? this.synced,
       imagePath: clearImage ? null : (imagePath ?? this.imagePath),
@@ -114,6 +138,7 @@ class Scadenza {
       'id': id,
       'titolo': titolo,
       'categoria': categoria,
+      'categoria_icona_path': categoriaIconaPath,
       'importo': importo,
       'is_entrata': isEntrata ? 1 : 0,
       'periodicita': periodicita,
@@ -134,6 +159,7 @@ class Scadenza {
 
   factory Scadenza.fromMap(Map<String, dynamic> map) {
     final rawData = map['data_scadenza'] ?? map['dataScadenza'] ?? '';
+    final rawCategoriaIcona = map['categoria_icona_path'] ?? map['categoriaIconaPath'];
     final rawEntrata = map['is_entrata'] ?? map['isEntrata'] ?? 0;
     final rawAnticipoAttiva = map['sveglia_anticipo_attiva'] ?? map['svegliaAnticipoAttiva'] ?? 0;
     final rawMinutiAnticipo = map['minuti_anticipo_sveglia'] ?? map['minutiAnticipoSveglia'] ?? 1440;
@@ -148,6 +174,7 @@ class Scadenza {
       id: map['id'] as int?,
       titolo: (map['titolo'] ?? '') as String,
       categoria: (map['categoria'] ?? 'Altro') as String,
+      categoriaIconaPath: rawCategoriaIcona as String?,
       importo: map['importo'] != null ? (map['importo'] as num).toDouble() : null,
       isEntrata: (rawEntrata is int ? rawEntrata : int.tryParse('$rawEntrata') ?? 0) == 1,
       periodicita: (map['periodicita'] ?? 'Una tantum') as String,
@@ -168,4 +195,9 @@ class Scadenza {
       note: rawNote as String?,
     );
   }
+
+  Map<String, dynamic> toJson() => toMap();
+  factory Scadenza.fromJson(Map<String, dynamic> json) => Scadenza.fromMap(json);
+  Map<String, dynamic> toDbMap() => toMap();
+  factory Scadenza.fromDbMap(Map<String, dynamic> map) => Scadenza.fromMap(map);
 }

@@ -29,7 +29,7 @@ class _SqlCylinderPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final strokeW = (w * 0.085).clamp(1.6, 2.4);
+    final strokeW = (w * 0.085).clamp(1.6, 2.4).toDouble();
 
     final paint = Paint()
       ..color = color

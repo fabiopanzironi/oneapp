@@ -40,7 +40,7 @@ class LanSyncService {
 
     final daInviare = lastSync == null
         ? locali
-        : locali.where((s) => s.updatedAt.isAfter(lastSync)).toList();
+        : locali.where((s) => !s.synced || s.updatedAt.isAfter(lastSync)).toList();
 
     if (daInviare.isNotEmpty) {
       final pushResp = await http

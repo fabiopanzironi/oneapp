@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:uuid/uuid.dart';
 import '../models/scadenza.dart';
 
 class RicorrenzaService {
@@ -16,7 +15,7 @@ class RicorrenzaService {
   }
 
   static DateTime? calcolaProssimaData(DateTime base, String ricorrenza) {
-    switch (ricorrenza) {
+    switch (ricorrenza.toLowerCase()) {
       case 'mensile':
         return _addMonthsSafe(base, 1);
       case 'bimestrale':
@@ -33,32 +32,21 @@ class RicorrenzaService {
   }
 
   static List<Scadenza> completa(Scadenza corrente) {
-    final now = DateTime.now().toUtc();
     final completata = corrente.copyWith(
-      stato: 'completata',
-      completataIl: now,
-      updatedAt: now,
+      eseguita: true,
     );
 
-    final prossimaData = calcolaProssimaData(corrente.dataScadenza, corrente.ricorrenza);
+    final prossimaData = calcolaProssimaData(corrente.dataScadenza, corrente.periodicita);
     if (prossimaData == null) {
       return [completata];
     }
 
-    final nuova = Scadenza(
-      id: const Uuid().v4(),
-      titolo: corrente.titolo,
-      categoria: corrente.categoria,
-      direzione: corrente.direzione,
-      importo: corrente.importo,
+    final nuova = corrente.copyWith(
+      id: null,
       dataScadenza: prossimaData,
-      ricorrenza: corrente.ricorrenza,
-      giorniPreavviso: corrente.giorniPreavviso,
-      reminderGiornaliero: corrente.reminderGiornaliero,
-      stato: 'aperta',
-      note: corrente.note,
-      updatedAt: now,
-      isDeleted: false,
+      eseguita: false,
+      attiva: true,
+      synced: false,
     );
 
     return [completata, nuova];

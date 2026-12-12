@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../main.dart';
 import '../models/scadenza.dart';
+import '../services/category_service.dart';
 import '../services/database_helper.dart';
 import '../widgets/oneapp_top_header.dart';
 
@@ -21,21 +22,31 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
   bool _backingUp = false;
   bool _importedOk = false;
   String? _statusMessage;
-  List<Scadenza> _recordAttuali = [];
+  int _numeroAttivita = 0;
+  int _numeroCategorie = 0;
 
   @override
   void initState() {
     super.initState();
-    _aggiornaListaRecord();
+    _aggiornaConteggi();
   }
 
-  Future<List<Scadenza>> _aggiornaListaRecord() async {
-    final lista = await DatabaseHelper.instance.getAllScadenze();
-    if (!mounted) return lista;
+  Future<({List<Scadenza> scadenze, int attivitaCount, int categorieCount})>
+      _aggiornaConteggi() async {
+    final results = await Future.wait([
+      DatabaseHelper.instance.getAllScadenze(),
+      CategoryService.instance.getCategories(),
+    ]);
+    final lista = results[0] as List<Scadenza>;
+    final cats = results[1] as List<String>;
+    if (!mounted) {
+      return (scadenze: lista, attivitaCount: lista.length, categorieCount: cats.length);
+    }
     setState(() {
-      _recordAttuali = List<Scadenza>.from(lista);
+      _numeroAttivita = lista.length;
+      _numeroCategorie = cats.length;
     });
-    return lista;
+    return (scadenze: lista, attivitaCount: lista.length, categorieCount: cats.length);
   }
 
   Future<void> _eseguiBackup() async {
@@ -45,13 +56,13 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
     });
 
     try {
-      final scadenze = await _aggiornaListaRecord();
+      final snap = await _aggiornaConteggi();
+      final scadenze = snap.scadenze;
       if (scadenze.isEmpty) {
         if (!mounted) return;
         setState(() {
           _backingUp = false;
           _importedOk = false;
-          _recordAttuali = [];
           _statusMessage = 'Non ci sono record da salvare nel backup.';
         });
         return;
@@ -73,14 +84,14 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
         text: 'Backup database OneApp',
       );
 
-      final aggiornati = await _aggiornaListaRecord();
+      final dopo = await _aggiornaConteggi();
 
       if (!mounted) return;
       setState(() {
         _backingUp = false;
         _importedOk = true;
-        _recordAttuali = List<Scadenza>.from(aggiornati);
-        _statusMessage = 'Backup completato (${aggiornati.length} record).';
+        _statusMessage =
+            'Backup completato • Attività: ${dopo.attivitaCount} • Categorie: ${dopo.categorieCount}';
       });
     } catch (e) {
       if (!mounted) return;
@@ -334,15 +345,14 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
         insertedCount += await _salvaRecordNelDb(mapItem);
       }
 
-      final allAfter = await _aggiornaListaRecord();
+      final dopo = await _aggiornaConteggi();
 
       if (!mounted) return;
       setState(() {
         _importing = false;
         _importedOk = insertedCount > 0;
-        _recordAttuali = List<Scadenza>.from(allAfter);
         _statusMessage = insertedCount > 0
-            ? 'Database importato correttamente ($insertedCount record importati, totale: ${allAfter.length}).'
+            ? 'Import completato ($insertedCount nuovi record) • Attività: ${dopo.attivitaCount} • Categorie: ${dopo.categorieCount}'
             : 'Nessun record valido importato.';
       });
     } catch (e) {
@@ -417,9 +427,13 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Esegui il backup dei record attuali oppure avvia l\'importazione da file.',
-                style: TextStyle(color: Colors.black54),
+              Text(
+                'Attività: $_numeroAttivita • Categorie: $_numeroCategorie',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: kAppPrimary,
+                ),
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
@@ -477,60 +491,6 @@ class _SyncLanScreenState extends State<SyncLanScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Record nel database',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    '${_recordAttuali.length}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: kAppPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: _recordAttuali.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Nessun record presente nel database.',
-                          style: TextStyle(color: Colors.black54),
-                        ),
-                      )
-                    : ListView.separated(
-                        key: ValueKey('db_list_${_recordAttuali.length}'),
-                        itemCount: _recordAttuali.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (ctx, i) {
-                          final item = _recordAttuali[i];
-                          return Card(
-                            color: Colors.white,
-                            margin: EdgeInsets.zero,
-                            child: ListTile(
-                              leading: const Icon(Icons.event_note, color: kAppPrimary),
-                              title: Text(
-                                item.titolo,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                              subtitle: Text(
-                                '${item.categoria} • ${item.importoFormattato}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
             ],
           ),
         ),

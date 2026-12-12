@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../main.dart';
 import '../models/scadenza.dart';
+import '../services/category_service.dart';
 import '../services/database_helper.dart';
 import '../widgets/oneapp_top_header.dart';
 import 'modifica_scadenza_screen.dart';
@@ -28,6 +29,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   static const Color _rosaScadutaSfondo = Color(0xFFFFEBEE);
 
   List<Scadenza> _scadenze = [];
+  Map<String, String> _categoryIcons = {};
   bool _loading = true;
   bool _mostraEseguite = false;
 
@@ -92,10 +94,14 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   Future<void> _load() async {
-    final list = await DatabaseHelper.instance.getAllScadenze();
+    final results = await Future.wait([
+      DatabaseHelper.instance.getAllScadenze(),
+      CategoryService.instance.getAllCategoryIcons(),
+    ]);
     if (!mounted) return;
     setState(() {
-      _scadenze = list;
+      _scadenze = results[0] as List<Scadenza>;
+      _categoryIcons = results[1] as Map<String, String>;
       _loading = false;
     });
   }
@@ -331,7 +337,9 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
       size: 32,
     );
 
-    final path = s.imagePath;
+    final path = (s.imagePath != null && s.imagePath!.trim().isNotEmpty)
+        ? s.imagePath!.trim()
+        : _categoryIcons[s.categoria.trim().toLowerCase()];
     if (path == null || path.trim().isEmpty) {
       return SizedBox(width: 40, height: 40, child: Center(child: fallback));
     }
@@ -507,7 +515,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
           ),
         ),
         subtitle: Text(
-          '${df.format(s.dataScadenza)} (${s.oraSveglia})$ritardoTxt • ${s.categoria} • ${s.importoFormattato}',
+          '${df.format(s.dataScadenza)} (${s.oraSveglia})$ritardoTxt • ${s.categoria}${s.importo != null ? ' • ${s.importoFormattato}' : ''}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
