@@ -2,12 +2,15 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 class AllegatoAttivitaHelper {
   AllegatoAttivitaHelper._();
+
+  static const MethodChannel _openFileChannel = MethodChannel('oneapp/open_file');
 
   static const List<String> estensioniConsentite = [
     'pdf',
@@ -22,6 +25,92 @@ class AllegatoAttivitaHelper {
     'html',
     'htm',
   ];
+
+  static String mimeTypeForExtension(String ext) {
+    switch (ext.toLowerCase()) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'png':
+        return 'image/png';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'doc':
+        return 'application/msword';
+      case 'docx':
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'xls':
+        return 'application/vnd.ms-excel';
+      case 'xlsx':
+        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      case 'txt':
+        return 'text/plain';
+      case 'html':
+      case 'htm':
+        return 'text/html';
+      default:
+        return '*/*';
+    }
+  }
+
+  /// Apre direttamente il file allegato con l'app/programma del dispositivo (NO condivisione/invio).
+  static Future<void> apriAllegatoConProgramma(
+    BuildContext context,
+    String? rawPath,
+  ) async {
+    if (kIsWeb) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Apertura allegati locali non supportata su Web.')),
+      );
+      return;
+    }
+
+    final resolvedPath = await risolviPercorsoAllegato(rawPath);
+    if (resolvedPath == null) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File allegato non trovato sul dispositivo.')),
+      );
+      return;
+    }
+
+    final ext = p.extension(resolvedPath).replaceAll('.', '').toLowerCase();
+    final mime = mimeTypeForExtension(ext);
+
+    try {
+      final opened = await _openFileChannel.invokeMethod<bool>(
+        'openFile',
+        {
+          'path': resolvedPath,
+          'mimeType': mime,
+        },
+      );
+      if (!context.mounted) return;
+      if (opened != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Nessun programma installato sul dispositivo per aprire i file .$ext.',
+            ),
+          ),
+        );
+      }
+    } on MissingPluginException {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Aggiungi "open_filex" in pubspec.yaml oppure collega il canale nativo "oneapp/open_file" per aprire .$ext direttamente.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Impossibile aprire il file: $e')),
+      );
+    }
+  }
 
   static Future<String?> scegliESalvaAllegato({BuildContext? context}) async {
     if (kIsWeb) {
@@ -65,7 +154,6 @@ class AllegatoAttivitaHelper {
       return _copiaInCartellaAllegati(File(picked.path), p.basename(picked.path));
     }
 
-    // Usa il selettore file nativo per PDF, DOC, DOCX, XLS, XLSX, TXT, HTML, PNG, JPG
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: estensioniConsentite,
@@ -84,7 +172,6 @@ class AllegatoAttivitaHelper {
       }
     }
 
-    // Fallback nel caso Android/cloud provider restituisca i byte in memoria senza path diretto
     if (pickedFile.bytes != null && pickedFile.bytes!.isNotEmpty) {
       return _salvaBytesInCartellaAllegati(pickedFile.bytes!, originalName);
     }

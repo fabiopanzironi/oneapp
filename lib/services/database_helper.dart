@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -43,6 +44,13 @@ class DatabaseHelper {
   static const int _dbVersion = 7;
 
   Database? _db;
+
+  /// Notifier per forzare il refresh immediato delle liste attività dopo reset o importazione.
+  final ValueNotifier<int> dbChangeNotifier = ValueNotifier<int>(0);
+
+  void _notifyDbChanged() {
+    dbChangeNotifier.value = dbChangeNotifier.value + 1;
+  }
 
   Future<Database> get database async {
     if (_db != null && _db!.isOpen) return _db!;
@@ -381,6 +389,8 @@ class DatabaseHelper {
         }
       });
 
+      _notifyDbChanged();
+
       return DbImportResult(
         scadenzeImported: importedScadenze,
         cardsImported: importedCards,
@@ -399,29 +409,30 @@ class DatabaseHelper {
     } catch (_) {}
     _db = null;
 
-    if (kIsWeb) return;
-
-    final docsDir = await getApplicationDocumentsDirectory();
-    final dbFile = File(p.join(docsDir.path, _dbName));
-    for (final suffix in ['', '-wal', '-shm', '-journal']) {
-      final target = File('${dbFile.path}$suffix');
-      if (await target.exists()) {
-        await target.delete();
-      }
-    }
-
-    try {
-      final sqfliteDir = await getDatabasesPath();
-      final altFile = File(p.join(sqfliteDir, _dbName));
+    if (!kIsWeb) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final dbFile = File(p.join(docsDir.path, _dbName));
       for (final suffix in ['', '-wal', '-shm', '-journal']) {
-        final target = File('${altFile.path}$suffix');
+        final target = File('${dbFile.path}$suffix');
         if (await target.exists()) {
           await target.delete();
         }
       }
-    } catch (_) {}
+
+      try {
+        final sqfliteDir = await getDatabasesPath();
+        final altFile = File(p.join(sqfliteDir, _dbName));
+        for (final suffix in ['', '-wal', '-shm', '-journal']) {
+          final target = File('${altFile.path}$suffix');
+          if (await target.exists()) {
+            await target.delete();
+          }
+        }
+      } catch (_) {}
+    }
 
     _db = await _initDb();
+    _notifyDbChanged();
   }
 
   Future<void> _ensureScadenzeColumns(Database db) async {
@@ -495,7 +506,6 @@ class DatabaseHelper {
       }
     }
 
-    // Garantisce sempre il salvataggio esplicito di image_path e allegato_path
     sanitized['image_path'] = s.imagePath;
     sanitized['allegato_path'] = s.allegatoPath;
     return sanitized;
@@ -511,7 +521,9 @@ class DatabaseHelper {
   Future<int> insertScadenza(Scadenza s) async {
     final db = await database;
     final filteredMap = await _sanitizeScadenzaMap(db, s);
-    return db.insert('scadenze', filteredMap);
+    final id = await db.insert('scadenze', filteredMap);
+    _notifyDbChanged();
+    return id;
   }
 
   Future<Scadenza?> getScadenzaById(int id) async {
@@ -534,12 +546,16 @@ class DatabaseHelper {
     if (s.id == null) return 0;
     final db = await database;
     final filteredMap = await _sanitizeScadenzaMap(db, s);
-    return db.update('scadenze', filteredMap, where: 'id = ?', whereArgs: [s.id]);
+    final count = await db.update('scadenze', filteredMap, where: 'id = ?', whereArgs: [s.id]);
+    _notifyDbChanged();
+    return count;
   }
 
   Future<int> deleteScadenza(int id) async {
     final db = await database;
-    return db.delete('scadenze', where: 'id = ?', whereArgs: [id]);
+    final count = await db.delete('scadenze', where: 'id = ?', whereArgs: [id]);
+    _notifyDbChanged();
+    return count;
   }
 
   Future<void> resetAndReinitDatabase({
@@ -561,11 +577,14 @@ class DatabaseHelper {
     }
 
     if (deleteActivities && deleteCategories && !kIsWeb) {
-      final f = File(dbPath);
-      if (await f.exists()) {
-        await f.delete();
+      for (final suffix in ['', '-wal', '-shm', '-journal']) {
+        final f = File('$dbPath$suffix');
+        if (await f.exists()) {
+          await f.delete();
+        }
       }
-      await database;
+      _db = await _initDb();
+      _notifyDbChanged();
       return;
     }
 
@@ -580,6 +599,7 @@ class DatabaseHelper {
         await txn.execute("DELETE FROM sqlite_sequence WHERE name = 'categorie'");
       }
     });
+    _notifyDbChanged();
   }
 
   Future<int> countAttivitaByCategoria(String categoriaNome) async {
@@ -668,6 +688,7 @@ class DatabaseHelper {
         whereArgs: [oldClean],
       );
     });
+    _notifyDbChanged();
     return true;
   }
 

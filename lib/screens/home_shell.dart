@@ -17,6 +17,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   bool _unofficialEnabled = false;
+  final ValueNotifier<int> _dbRefreshNotifier = ValueNotifier<int>(0);
 
   @override
   void initState() {
@@ -51,6 +52,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     UnofficialFeaturesService.instance.enabledNotifier.removeListener(_onUnofficialChanged);
+    _dbRefreshNotifier.dispose();
     super.dispose();
   }
 
@@ -132,6 +134,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (!mounted) return;
+    _dbRefreshNotifier.value++;
     setState(() {});
   }
 
@@ -208,6 +211,7 @@ class _HomeShellState extends State<HomeShell> {
       DashboardScreen(
         key: const ValueKey('dash_page'),
         onOpenSync: _openDatabase,
+        refreshNotifier: _dbRefreshNotifier,
       ),
       CalendarioScreen(
         key: const ValueKey('cal_page'),

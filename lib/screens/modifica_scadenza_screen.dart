@@ -13,6 +13,7 @@ import '../main.dart';
 import '../models/scadenza.dart';
 import '../services/alarm_service.dart';
 import '../services/allegato_attivita_helper.dart';
+import '../services/attivita_actions_helper.dart';
 import '../services/category_service.dart';
 import '../services/database_helper.dart';
 import '../widgets/oneapp_top_header.dart';
@@ -454,44 +455,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
 
   Future<void> _apriOCondividiAllegato() async {
     if (_allegatoPath == null || _allegatoPath!.trim().isEmpty) return;
-    final resolved = await AllegatoAttivitaHelper.risolviPercorsoAllegato(_allegatoPath);
-    if (resolved == null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('File allegato non trovato sul dispositivo.')),
-      );
-      return;
-    }
-
-    final ext = p.extension(resolved).toLowerCase();
-    if (!kIsWeb && (ext == '.png' || ext == '.jpg' || ext == '.jpeg') && mounted) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => Dialog.fullscreen(
-          backgroundColor: Colors.black,
-          child: Scaffold(
-            backgroundColor: Colors.black,
-            appBar: AppBar(
-              backgroundColor: Colors.black,
-              foregroundColor: Colors.white,
-              title: Text(p.basename(resolved)),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.share),
-                  onPressed: () => Share.shareXFiles([XFile(resolved)]),
-                ),
-              ],
-            ),
-            body: InteractiveViewer(
-              child: Center(child: Image.file(File(resolved))),
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    await Share.shareXFiles([XFile(resolved)], text: p.basename(resolved));
+    await AllegatoAttivitaHelper.apriAllegatoConProgramma(context, _allegatoPath);
   }
 
   Widget _buildHeaderAvatarBadge() {
@@ -637,14 +601,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     return double.tryParse(raw);
   }
 
-  Future<void> _salva() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_categoria.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Seleziona o crea una categoria.')),
-      );
-      return;
-    }
+  Scadenza _costruisciScadenzaAggiornata() {
     final importo = _parseImportoNullable();
     final notePulite = _noteCtrl.text.trim();
     final dataConOra = DateTime(
@@ -655,9 +612,13 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       _oraSveglia.minute,
     );
 
-    final aggiornata = widget.scadenza.copyWith(
-      titolo: _titoloCtrl.text.trim(),
-      categoria: _categoria.trim(),
+    return widget.scadenza.copyWith(
+      titolo: _titoloCtrl.text.trim().isEmpty
+          ? widget.scadenza.titolo
+          : _titoloCtrl.text.trim(),
+      categoria: _categoria.trim().isEmpty
+          ? widget.scadenza.categoria
+          : _categoria.trim(),
       importo: importo,
       clearImporto: importo == null,
       isEntrata: _isEntrata,
@@ -677,12 +638,47 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       note: notePulite.isEmpty ? null : notePulite,
       clearNote: notePulite.isEmpty,
     );
+  }
+
+  Future<void> _toggleEseguitaERientra() async {
+    final nuovoStato = !_eseguita;
+    setState(() => _eseguita = nuovoStato);
+    final aggiornata = _costruisciScadenzaAggiornata().copyWith(
+      eseguita: nuovoStato,
+      synced: false,
+    );
+    await DatabaseHelper.instance.updateScadenza(aggiornata);
+    await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+
+  Future<void> _salva() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_categoria.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Seleziona o crea una categoria.')),
+      );
+      return;
+    }
+    final aggiornata = _costruisciScadenzaAggiornata();
 
     await DatabaseHelper.instance.updateScadenza(aggiornata);
     await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
 
     if (!mounted) return;
     Navigator.of(context).pop(true);
+  }
+
+  Future<void> _copiaAttivita() async {
+    final origine = _costruisciScadenzaAggiornata();
+    final copiada = await AttivitaActionsHelper.duplicaAttivitaConConferma(
+      context,
+      origine,
+    );
+    if (copiada != null && mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   Future<void> _elimina() async {
@@ -1035,7 +1031,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                           if (hasAllegato)
                             Text(
                               _allegatoEsisteSuDisco
-                                  ? 'Tocca il nome per aprire / condividere'
+                                  ? 'Tocca il nome per aprire il file'
                                   : 'File non trovato sul disco (selezionalo di nuovo)',
                               style: TextStyle(
                                 fontSize: 11,
@@ -1102,24 +1098,78 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             SafeArea(
               top: false,
-              child: SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1565C0),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+              child: Row(
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor:
+                          _eseguita ? const Color(0xFF2E7D32) : Colors.black87,
+                      side: BorderSide(
+                        color: _eseguita
+                            ? const Color(0xFF2E7D32)
+                            : Colors.grey.shade400,
+                        width: _eseguita ? 1.5 : 1,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                    onPressed: _toggleEseguitaERientra,
+                    icon: Icon(
+                      _eseguita
+                          ? Icons.check_circle
+                          : Icons.check_circle_outline,
+                      size: 18,
+                    ),
+                    label: const Text('Eseguita'),
                   ),
-                  onPressed: _salva,
-                  icon: const Icon(Icons.check),
-                  label: const Text(
-                    'Salva modifiche',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                    onPressed: _copiaAttivita,
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('Copia'),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1565C0),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                        ),
+                        onPressed: _salva,
+                        icon: const Icon(Icons.check),
+                        label: const Text(
+                          'Salva',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

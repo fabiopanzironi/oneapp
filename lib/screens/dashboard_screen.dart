@@ -15,7 +15,12 @@ enum _FiltroStatoReminder { tutte, attive, scadute, eseguite }
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onOpenSync;
-  const DashboardScreen({super.key, required this.onOpenSync});
+  final ValueNotifier<int>? refreshNotifier;
+  const DashboardScreen({
+    super.key,
+    required this.onOpenSync,
+    this.refreshNotifier,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -40,15 +45,22 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   bool _loading = false;
 
+  void _onExternalRefresh() {
+    if (!mounted) return;
+    _loadData(checkStartupMultiAlarm: false);
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.refreshNotifier?.addListener(_onExternalRefresh);
     _loadData(checkStartupMultiAlarm: true);
   }
 
   @override
   void dispose() {
+    widget.refreshNotifier?.removeListener(_onExternalRefresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
