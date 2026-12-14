@@ -83,11 +83,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   bool _isAssetPath(String path) {
-    final normalized = path.replaceAll(r'', '/').trim();
+    final normalized = path.replaceAll(r'\', '/').trim();
     return normalized.startsWith('assets/');
   }
 
-  String _normalizePath(String path) => path.replaceAll(r'', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
 
   Future<void> _loadData({bool checkStartupMultiAlarm = false}) async {
     setState(() => _loading = true);
@@ -556,7 +556,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         return a.dataScadenza.compareTo(b.dataScadenza);
       });
 
-
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
@@ -636,7 +635,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               eseguiteCount: eseguiteList.length,
             ),
             const SizedBox(height: 12),
-
             const SizedBox(height: 16),
             if (filtrate.isEmpty)
               Container(

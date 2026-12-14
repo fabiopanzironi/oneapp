@@ -65,7 +65,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
 
   String? _imagePath;
   bool _iconaPersonalizzataUtente = false;
-  String? _allegatoPath;
+  List<String> _allegatiPaths = [];
   String _selectedOccorrenzaId = '6_mesi';
 
   bool _ripetizioneAperta = false;
@@ -116,11 +116,11 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
 
   bool _isAssetPath(String? path) {
     if (path == null || path.isEmpty) return false;
-    final normalized = path.replaceAll(r'', '/').trim();
+    final normalized = path.replaceAll(r'\', '/').trim();
     return normalized.startsWith('assets/');
   }
 
-  String _normalizePath(String path) => path.replaceAll(r'', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
 
   bool _hasValidImageExt(String path) {
     final lower = path.toLowerCase();
@@ -132,7 +132,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final paths = manifest
           .listAssets()
-          .map((e) => e.replaceAll(r'', '/').trim())
+          .map((e) => e.replaceAll(r'\', '/').trim())
           .where((e) => e.startsWith('assets/images/') && _hasValidImageExt(e))
           .toSet()
           .toList()
@@ -143,7 +143,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
         final raw = await rootBundle.loadString('AssetManifest.json');
         final Map<String, dynamic> decoded = json.decode(raw);
         final paths = decoded.keys
-            .map((e) => e.replaceAll(r'', '/').trim())
+            .map((e) => e.replaceAll(r'\', '/').trim())
             .where((e) => e.startsWith('assets/images/') && _hasValidImageExt(e))
             .toSet()
             .toList()
@@ -437,12 +437,22 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     );
   }
 
-  Future<void> _scegliAllegato() async {
+  Future<void> _scegliAllegato({int? replaceIndex}) async {
+    if (replaceIndex == null && _allegatiPaths.length >= AllegatoAttivitaHelper.maxAllegati) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Puoi allegare al massimo 3 file per attività.')),
+      );
+      return;
+    }
     try {
       final saved = await AllegatoAttivitaHelper.scegliESalvaAllegato(context: context);
       if (saved != null && mounted) {
         setState(() {
-          _allegatoPath = saved;
+          if (replaceIndex != null && replaceIndex >= 0 && replaceIndex < _allegatiPaths.length) {
+            _allegatiPaths[replaceIndex] = saved;
+          } else if (_allegatiPaths.length < AllegatoAttivitaHelper.maxAllegati) {
+            _allegatiPaths.add(saved);
+          }
           _allegatiAperti = true;
         });
       }
@@ -672,7 +682,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
           serieId: serieId,
           synced: false,
           imagePath: _imagePath,
-          allegatoPath: _allegatoPath,
+          allegatoPath: AllegatoAttivitaHelper.encodeAllegati(_allegatiPaths),
           note: notePulite.isEmpty ? null : notePulite,
         );
         final id = await DatabaseHelper.instance.insertScadenza(s);
@@ -749,8 +759,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     final df = DateFormat('dd/MM/yyyy');
     final isRicorrente = _periodicita != 'Una tantum';
     final totOccorrenzeCalcolate = _calcolaNumeroOccorrenze();
-    final hasAllegato = _allegatoPath != null && _allegatoPath!.isNotEmpty;
-    final nomeAllegato = hasAllegato ? _allegatoPath!.split(RegExp(r'[/\\]')).last : '';
+    final hasAllegato = _allegatiPaths.isNotEmpty;
 
     final catItems = <String>{
       ..._categorie,
@@ -984,28 +993,56 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
             ),
             _buildAccordionSection(
               icon: Icons.attach_file,
-              title: 'Allegati',
+              title: hasAllegato
+                  ? 'Allegati (${_allegatiPaths.length}/${AllegatoAttivitaHelper.maxAllegati})'
+                  : 'Allegati (max 3)',
               isOpen: _allegatiAperti,
               onToggle: () => setState(() => _allegatiAperti = !_allegatiAperti),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      hasAllegato ? nomeAllegato : 'Nessun file allegato (PDF, PNG, Word, Excel, TXT, HTML)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  if (_allegatiPaths.isEmpty)
+                    Text(
+                      'Nessun file allegato (max 3: PDF, PNG, Word, Excel, TXT, HTML)',
                       style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _scegliAllegato,
-                    icon: const Icon(Icons.upload_file, size: 18),
-                    label: Text(hasAllegato ? 'Cambia' : 'Allega'),
-                  ),
-                  if (hasAllegato)
-                    IconButton(
-                      icon: const Icon(Icons.close, color: kAppDanger, size: 20),
-                      onPressed: () => setState(() => _allegatoPath = null),
+                    )
+                  else
+                    ...List.generate(_allegatiPaths.length, (index) {
+                      final item = _allegatiPaths[index];
+                      final nomeItem = item.split(RegExp(r'[/\\]')).last;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${index + 1}. $nomeItem',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              tooltip: 'Sostituisci',
+                              onPressed: () => _scegliAllegato(replaceIndex: index),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, color: kAppDanger, size: 20),
+                              onPressed: () => setState(() => _allegatiPaths.removeAt(index)),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  if (_allegatiPaths.length < AllegatoAttivitaHelper.maxAllegati)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => _scegliAllegato(),
+                        icon: const Icon(Icons.upload_file, size: 18),
+                        label: Text(hasAllegato ? 'Aggiungi allegato' : 'Allega'),
+                      ),
                     ),
                 ],
               ),

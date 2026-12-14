@@ -27,6 +27,36 @@ class AllegatoAttivitaHelper {
     'htm',
   ];
 
+  static const int maxAllegati = 3;
+  static const String _multiSeparator = '|||';
+
+  static List<String> decodeAllegati(String? rawPath) {
+    if (rawPath == null || rawPath.trim().isEmpty) return const [];
+    final parts = rawPath.split(_multiSeparator);
+    final result = <String>[];
+    for (final part in parts) {
+      final clean = part.trim();
+      if (clean.isNotEmpty && !result.contains(clean)) {
+        result.add(clean);
+        if (result.length >= maxAllegati) break;
+      }
+    }
+    return result;
+  }
+
+  static String? encodeAllegati(List<String> paths) {
+    final cleanList = <String>[];
+    for (final item in paths) {
+      final clean = item.trim();
+      if (clean.isNotEmpty && !cleanList.contains(clean)) {
+        cleanList.add(clean);
+        if (cleanList.length >= maxAllegati) break;
+      }
+    }
+    if (cleanList.isEmpty) return null;
+    return cleanList.join(_multiSeparator);
+  }
+
   static String mimeTypeForExtension(String ext) {
     switch (ext.toLowerCase()) {
       case 'pdf':
@@ -86,9 +116,7 @@ class AllegatoAttivitaHelper {
         type: mime == '*/*' ? null : mime,
       );
       if (result.type == ResultType.done) return;
-    } catch (_) {
-      // Fallback al canale nativo o anteprima interna
-    }
+    } catch (_) {}
 
     try {
       final opened = await _openFileChannel.invokeMethod<bool>(
@@ -100,9 +128,9 @@ class AllegatoAttivitaHelper {
       );
       if (opened == true) return;
     } on MissingPluginException {
-      // Fallback interno
+      // Fallback interno senza mostrare messaggi sull'XML
     } catch (_) {
-      // Fallback interno
+      // Fallback interno se il canale nativo non è ancora attivo
     }
 
     if (!context.mounted) return;

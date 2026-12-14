@@ -54,7 +54,7 @@ class DatabaseShareHelper {
       exportedFile,
       subjectPrefix: 'Backup Database OneApp prima di importazione',
       bodyText:
-          'In allegato il backup automatico del database attuale di OneApp eseguito prima dell\'importazione.',
+          "In allegato il backup automatico del database attuale di OneApp eseguito prima dell'importazione.",
     );
     return exportedFile;
   }
