@@ -116,11 +116,11 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
 
   bool _isAssetPath(String? path) {
     if (path == null || path.isEmpty) return false;
-    final normalized = path.replaceAll(r'\', '/').trim();
+    final normalized = path.replaceAll(r'', '/').trim();
     return normalized.startsWith('assets/');
   }
 
-  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'', '/').trim();
 
   bool _hasValidImageExt(String path) {
     final lower = path.toLowerCase();
@@ -132,7 +132,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final paths = manifest
           .listAssets()
-          .map((e) => e.replaceAll(r'\', '/').trim())
+          .map((e) => e.replaceAll(r'', '/').trim())
           .where((e) => e.startsWith('assets/images/') && _hasValidImageExt(e))
           .toSet()
           .toList()
@@ -143,7 +143,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
         final raw = await rootBundle.loadString('AssetManifest.json');
         final Map<String, dynamic> decoded = json.decode(raw);
         final paths = decoded.keys
-            .map((e) => e.replaceAll(r'\', '/').trim())
+            .map((e) => e.replaceAll(r'', '/').trim())
             .where((e) => e.startsWith('assets/images/') && _hasValidImageExt(e))
             .toSet()
             .toList()
@@ -243,7 +243,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Impossibile caricare l\'immagine: $e')),
+        SnackBar(content: Text("Impossibile caricare l'immagine: $e")),
       );
     }
   }

@@ -156,11 +156,11 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
 
   bool _isAssetPath(String? path) {
     if (path == null || path.isEmpty) return false;
-    final normalized = path.replaceAll(r'\', '/').trim();
+    final normalized = path.replaceAll(r'', '/').trim();
     return normalized.startsWith('assets/');
   }
 
-  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'', '/').trim();
 
   bool _hasValidImageExt(String path) {
     final lower = path.toLowerCase();
@@ -172,7 +172,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final paths = manifest
           .listAssets()
-          .map((e) => e.replaceAll(r'\', '/').trim())
+          .map((e) => e.replaceAll(r'', '/').trim())
           .where((e) => e.startsWith('assets/images/') && _hasValidImageExt(e))
           .toSet()
           .toList()
@@ -183,7 +183,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
         final raw = await rootBundle.loadString('AssetManifest.json');
         final Map<String, dynamic> decoded = json.decode(raw);
         final paths = decoded.keys
-            .map((e) => e.replaceAll(r'\', '/').trim())
+            .map((e) => e.replaceAll(r'', '/').trim())
             .where((e) => e.startsWith('assets/images/') && _hasValidImageExt(e))
             .toSet()
             .toList()
@@ -241,7 +241,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Impossibile caricare l\'immagine: $e')),
+        SnackBar(content: Text("Impossibile caricare l'immagine: $e")),
       );
     }
   }
@@ -455,7 +455,84 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
 
   Future<void> _apriOCondividiAllegato() async {
     if (_allegatoPath == null || _allegatoPath!.trim().isEmpty) return;
-    await AllegatoAttivitaHelper.apriAllegatoConProgramma(context, _allegatoPath);
+
+    final resolved = await AllegatoAttivitaHelper.risolviPercorsoAllegato(_allegatoPath);
+    if (!mounted) return;
+
+    if (resolved == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('File allegato non trovato sul dispositivo.')),
+      );
+      return;
+    }
+
+    final nomeFile = p.basename(resolved);
+    final azione = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text(
+                  nomeFile,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'Cosa vuoi fare con questo allegato?',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.open_in_new, color: Color(0xFF1565C0)),
+                title: const Text('Apri file'),
+                subtitle: const Text('Apre con app esterna o anteprima interna'),
+                onTap: () => Navigator.pop(ctx, 'apri'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined, color: Color(0xFF1565C0)),
+                title: const Text('Invia / Condividi ad altra app'),
+                subtitle: const Text('Apre il menu di condivisione del dispositivo'),
+                onTap: () => Navigator.pop(ctx, 'invia'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.attach_file, color: Color(0xFF1565C0)),
+                title: const Text('Riallega / Sostituisci file'),
+                subtitle: const Text('Sceglie un nuovo file o immagine'),
+                onTap: () => Navigator.pop(ctx, 'riallega'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!mounted || azione == null) return;
+
+    if (azione == 'apri') {
+      await AllegatoAttivitaHelper.apriAllegatoConProgramma(context, resolved);
+    } else if (azione == 'invia') {
+      await Share.shareXFiles(
+        [XFile(resolved)],
+        text: nomeFile,
+      );
+    } else if (azione == 'riallega') {
+      await _scegliAllegato();
+    }
   }
 
   Widget _buildHeaderAvatarBadge() {
@@ -671,7 +748,10 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   }
 
   Future<void> _copiaAttivita() async {
-    final origine = _costruisciScadenzaAggiornata();
+    final origine = _costruisciScadenzaAggiornata().copyWith(
+      allegatoPath: null,
+      clearAllegato: true,
+    );
     final copiada = await AttivitaActionsHelper.duplicaAttivitaConConferma(
       context,
       origine,
@@ -688,7 +768,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Conferma eliminazione'),
         content: Text(
-          'Vuoi davvero eliminare l\'attività "${widget.scadenza.titolo}"?',
+          "Vuoi davvero eliminare l'attività \"${widget.scadenza.titolo}\"?",
         ),
         actions: [
           TextButton(
@@ -786,10 +866,57 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
         subtitle: 'Modifica scadenza',
         actions: [
           if (widget.scadenza.id != null)
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Elimina scadenza',
-              onPressed: _elimina,
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              tooltip: 'Azioni attività',
+              onSelected: (value) async {
+                if (value == 'eseguita') {
+                  await _toggleEseguitaERientra();
+                } else if (value == 'elimina') {
+                  await _elimina();
+                } else if (value == 'copia') {
+                  await _copiaAttivita();
+                }
+              },
+              itemBuilder: (ctx) => [
+                PopupMenuItem<String>(
+                  value: 'eseguita',
+                  child: Row(
+                    children: [
+                      Icon(
+                        _eseguita ? Icons.undo_rounded : Icons.check_circle_outline,
+                        color: const Color(0xFF2E7D32),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        _eseguita ? 'Segna da eseguire' : 'Eseguita',
+                        style: const TextStyle(color: Color(0xFF1B5E20)),
+                      ),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'copia',
+                  child: Row(
+                    children: [
+                      Icon(Icons.copy_rounded, color: Color(0xFF1565C0), size: 20),
+                      const SizedBox(width: 10),
+                      Text('Copia'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'elimina',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, color: kAppDanger, size: 20),
+                      const SizedBox(width: 10),
+                      Text('Elimina', style: TextStyle(color: kAppDanger)),
+                    ],
+                  ),
+                ),
+              ],
             ),
         ],
       ),
@@ -1101,75 +1228,27 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
             const SizedBox(height: 12),
             SafeArea(
               top: false,
-              child: Row(
-                children: [
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor:
-                          _eseguita ? const Color(0xFF2E7D32) : Colors.black87,
-                      side: BorderSide(
-                        color: _eseguita
-                            ? const Color(0xFF2E7D32)
-                            : Colors.grey.shade400,
-                        width: _eseguita ? 1.5 : 1,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 14,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                    onPressed: _toggleEseguitaERientra,
-                    icon: Icon(
-                      _eseguita
-                          ? Icons.check_circle
-                          : Icons.check_circle_outline,
-                      size: 18,
-                    ),
-                    label: const Text('Eseguita'),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 14,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                    onPressed: _copiaAttivita,
-                    icon: const Icon(Icons.copy_rounded, size: 18),
-                    label: const Text('Copia'),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1565C0),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        onPressed: _salva,
-                        icon: const Icon(Icons.check),
-                        label: const Text(
-                          'Salva',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1565C0),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
                     ),
                   ),
-                ],
+                  onPressed: _salva,
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text(
+                    'Salva e chiudi',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],

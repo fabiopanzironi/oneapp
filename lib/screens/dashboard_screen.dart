@@ -83,11 +83,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   bool _isAssetPath(String path) {
-    final normalized = path.replaceAll(r'\', '/').trim();
+    final normalized = path.replaceAll(r'', '/').trim();
     return normalized.startsWith('assets/');
   }
 
-  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'', '/').trim();
 
   Future<void> _loadData({bool checkStartupMultiAlarm = false}) async {
     setState(() => _loading = true);
@@ -444,7 +444,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Ripeti sveglie attività scadute'),
                   subtitle: const Text(
-                    'Avvisa ogni giorno all\'orario impostato finché non viene segnata eseguita',
+                    "Avvisa ogni giorno all'orario impostato finché non viene segnata eseguita",
                   ),
                   value: tempRipetiScadute,
                   activeColor: kAppPrimary,
@@ -452,7 +452,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Allerta multipla all\'avvio / app attiva'),
+                  title: const Text("Allerta multipla all'avvio / app attiva"),
                   subtitle: const Text(
                     'Mostra alert cumulativo se ci sono più sveglie nello stesso orario e giorno',
                   ),

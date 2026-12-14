@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -53,12 +54,14 @@ class AllegatoAttivitaHelper {
     }
   }
 
-  /// Apre direttamente il file allegato con l'app/programma del dispositivo (NO condivisione/invio).
+  /// Apre il file allegato tramite canale nativo se disponibile, oppure usa un visualizzatore interno
+  /// senza mostrare messaggi che richiedono modifiche XML.
   static Future<void> apriAllegatoConProgramma(
     BuildContext context,
     String? rawPath,
   ) async {
     if (kIsWeb) {
+      if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Apertura allegati locali non supportata su Web.')),
       );
@@ -78,6 +81,16 @@ class AllegatoAttivitaHelper {
     final mime = mimeTypeForExtension(ext);
 
     try {
+      final result = await OpenFilex.open(
+        resolvedPath,
+        type: mime == '*/*' ? null : mime,
+      );
+      if (result.type == ResultType.done) return;
+    } catch (_) {
+      // Fallback al canale nativo o anteprima interna
+    }
+
+    try {
       final opened = await _openFileChannel.invokeMethod<bool>(
         'openFile',
         {
@@ -85,31 +98,116 @@ class AllegatoAttivitaHelper {
           'mimeType': mime,
         },
       );
-      if (!context.mounted) return;
-      if (opened != true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Nessun programma installato sul dispositivo per aprire i file .$ext.',
+      if (opened == true) return;
+    } on MissingPluginException {
+      // Fallback interno
+    } catch (_) {
+      // Fallback interno
+    }
+
+    if (!context.mounted) return;
+    await _mostraAnteprimaInterna(context, resolvedPath, ext);
+  }
+
+  static Future<void> _mostraAnteprimaInterna(
+    BuildContext context,
+    String filePath,
+    String ext,
+  ) async {
+    final fileName = p.basename(filePath);
+    final isImage = ['png', 'jpg', 'jpeg', 'webp', 'gif'].contains(ext);
+    final isText = ['txt', 'html', 'htm', 'csv', 'json', 'md', 'log', 'xml'].contains(ext);
+
+    String? textContent;
+    if (isText) {
+      try {
+        final raw = await File(filePath).readAsString();
+        textContent = raw.length > 15000 ? '${raw.substring(0, 15000)}\n... [contenuto troncato]' : raw;
+      } catch (_) {
+        textContent = null;
+      }
+    }
+
+    if (!context.mounted) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          fileName,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (isImage)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.file(
+                      File(filePath),
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Text("Impossibile caricare l'anteprima immagine."),
+                    ),
+                  )
+                else if (textContent != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: SelectableText(
+                      textContent,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    ),
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Formato: .${ext.isEmpty ? 'file' : ext}'),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Percorso salvato sul dispositivo:',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                      ),
+                      const SizedBox(height: 4),
+                      SelectableText(
+                        filePath,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ),
-        );
-      }
-    } on MissingPluginException {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Aggiungi "open_filex" in pubspec.yaml oppure collega il canale nativo "oneapp/open_file" per aprire .$ext direttamente.',
-          ),
         ),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Impossibile aprire il file: $e')),
-      );
-    }
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: filePath));
+              if (ctx.mounted) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Percorso copiato negli appunti')),
+                );
+              }
+            },
+            child: const Text('Copia percorso'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Chiudi'),
+          ),
+        ],
+      ),
+    );
   }
 
   static Future<String?> scegliESalvaAllegato({BuildContext? context}) async {

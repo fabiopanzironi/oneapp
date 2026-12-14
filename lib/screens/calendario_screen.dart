@@ -306,7 +306,7 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
                         Icon(Icons.event_available, size: 42, color: Colors.grey.shade400),
                         const SizedBox(height: 10),
                         const Text(
-                          'Nessuna attività in questo giorno.\nPremi "Nuova" per aggiungerne una.',
+                          "Nessuna attività in questo giorno.\nPremi \"Nuova\" per aggiungerne una.",
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.black54, fontSize: 14),
                         ),
@@ -340,9 +340,9 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   bool _isAssetPath(String path) =>
-      path.replaceAll(r'\', '/').trim().startsWith('assets/');
+      path.replaceAll(r'', '/').trim().startsWith('assets/');
 
-  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'', '/').trim();
 
   Widget _buildAttivitaIcona(Scadenza s) {
     final scaduta = s.isScaduta && !s.eseguita;
