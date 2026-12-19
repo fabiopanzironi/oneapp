@@ -11,14 +11,14 @@ class DatabaseShareHelper {
   DatabaseShareHelper._();
   static final DatabaseShareHelper instance = DatabaseShareHelper._();
 
-  static const String _dbName = 'oneapp_scadenze.db';
+  static const String _dbName = 'ainapp_scadenze.db';
 
   Future<File?> resolveDatabaseFile() async {
     if (kIsWeb) return null;
     final docsDir = await getApplicationDocumentsDirectory();
     final candidates = <File>[
       File(p.join(docsDir.path, _dbName)),
-      File(p.join(docsDir.path, 'OneApp', _dbName)),
+      File(p.join(docsDir.path, 'Ainapp', _dbName)),
     ];
     for (final f in candidates) {
       if (await f.exists()) {
@@ -28,10 +28,10 @@ class DatabaseShareHelper {
     return candidates.first;
   }
 
-  Future<File> esportaCopiaDatabase({String prefix = 'oneapp_scadenze'}) async {
+  Future<File> esportaCopiaDatabase({String prefix = 'ainapp_scadenze'}) async {
     final src = await resolveDatabaseFile();
     if (src == null || !await src.exists()) {
-      throw FileSystemException('File database non trovato', _dbName);
+      throw const FileSystemException('File database non trovato', _dbName);
     }
     final docsDir = await getApplicationDocumentsDirectory();
     final exportDir = Directory(p.join(docsDir.path, 'esportazioni_db'));
@@ -52,9 +52,9 @@ class DatabaseShareHelper {
     await _condividiDatabase(
       context,
       exportedFile,
-      subjectPrefix: 'Backup Database OneApp prima di importazione',
+      subjectPrefix: 'Backup Database Ainapp prima di importazione',
       bodyText:
-          "In allegato il backup automatico del database attuale di OneApp eseguito prima dell'importazione.",
+          "In allegato il backup automatico del database attuale di Ainapp eseguito prima dell'importazione.",
     );
     return exportedFile;
   }
@@ -74,7 +74,7 @@ class DatabaseShareHelper {
     final picked = result.files.single;
     final ext = p.extension(picked.name).toLowerCase();
     if (ext != '.db' && ext != '.sqlite' && ext != '.sqlite3') {
-      throw FormatException('Seleziona un file database valido (.db, .sqlite, .sqlite3).');
+      throw const FormatException('Seleziona un file database valido (.db, .sqlite, .sqlite3).');
     }
 
     if (picked.path != null && picked.path!.isNotEmpty) {
@@ -182,7 +182,7 @@ class DatabaseShareHelper {
   Future<void> _condividiDatabase(
     BuildContext context,
     File file, {
-    String subjectPrefix = 'Backup Database OneApp',
+    String subjectPrefix = 'Backup Database Ainapp',
     String? bodyText,
   }) async {
     try {
@@ -193,7 +193,7 @@ class DatabaseShareHelper {
       await Share.shareXFiles(
         [XFile(file.path, name: fileName, mimeType: 'application/octet-stream')],
         subject: '$subjectPrefix ($fileName)',
-        text: bodyText ?? 'In allegato il file di backup del database OneApp ($fileName).',
+        text: bodyText ?? 'In allegato il file di backup del database Ainapp ($fileName).',
         sharePositionOrigin: origin,
       );
     } catch (e) {

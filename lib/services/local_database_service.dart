@@ -11,10 +11,10 @@ class LocalDatabaseService {
   static final LocalDatabaseService instance = LocalDatabaseService._();
   LocalDatabaseService._();
 
-  static const _dbName = 'oneapp_scadenze.db';
+  static const _dbName = 'ainapp_scadenze.db';
   static const _dbVersion = 1;
   static const _tableScadenze = 'scadenze';
-  static const _webFallbackKey = 'oneapp_web_scadenze_v1';
+  static const _webFallbackKey = 'ainapp_web_scadenze_v1';
 
   Database? _db;
 

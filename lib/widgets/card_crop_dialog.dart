@@ -51,6 +51,7 @@ class _CardCropDialogState extends State<CardCropDialog> {
       }
 
       await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       final dpr = MediaQuery.of(context).devicePixelRatio;
       final pixelRatio = (dpr < 2.0 ? 2.0 : dpr).clamp(2.0, 3.0);
       final ui.Image rendered = await boundary.toImage(pixelRatio: pixelRatio);

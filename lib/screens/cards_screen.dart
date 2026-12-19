@@ -38,9 +38,6 @@ class _CardsScreenState extends State<CardsScreen> {
   }
 
   Future<void> _onReorderCards(int oldIndex, int newIndex) async {
-    if (newIndex > oldIndex) {
-      newIndex -= 1;
-    }
     if (oldIndex == newIndex) return;
 
     final updated = List<FedeltaCard>.from(_cards);
@@ -412,7 +409,7 @@ class _CardsScreenState extends State<CardsScreen> {
               : ReorderableListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
                   itemCount: _cards.length,
-                  onReorder: _onReorderCards,
+                  onReorderItem: _onReorderCards,
                   itemBuilder: (ctx, i) {
                     final card = _cards[i];
                     return Card(

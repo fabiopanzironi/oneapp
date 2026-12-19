@@ -85,13 +85,13 @@ class ReminderService {
       final importoTxt = item.importo != null ? ' - €${item.importo!.toStringAsFixed(2)}' : '';
       await _plugin.zonedSchedule(
         i + 1,
-        'OneApp • Scadenza: ${item.titolo}',
+        'Ainapp • Scadenza: ${item.titolo}',
         'Scadenza ${item.dataScadenza.day.toString().padLeft(2, '0')}/${item.dataScadenza.month.toString().padLeft(2, '0')}/${item.dataScadenza.year}$importoTxt',
         scheduled,
         const NotificationDetails(
           android: AndroidNotificationDetails(
-            'oneapp_daily_scadenze',
-            'OneApp Reminder Giornalieri',
+            'ainapp_daily_scadenze',
+            'Ainapp Reminder Giornalieri',
             importance: Importance.max,
             priority: Priority.high,
           ),

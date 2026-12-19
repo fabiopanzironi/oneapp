@@ -40,7 +40,7 @@ class DatabaseHelper {
   DatabaseHelper._();
   static final DatabaseHelper instance = DatabaseHelper._();
 
-  static const String _dbName = 'oneapp_scadenze.db';
+  static const String _dbName = 'ainapp_scadenze.db';
   static const int _dbVersion = 7;
 
   Database? _db;

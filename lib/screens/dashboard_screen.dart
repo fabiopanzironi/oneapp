@@ -7,6 +7,8 @@ import '../models/scadenza.dart';
 import '../services/alarm_service.dart';
 import '../services/category_service.dart';
 import '../services/database_helper.dart';
+import '../services/registration_service.dart';
+import '../widgets/account_settings_dialog.dart';
 import '../widgets/oneapp_top_header.dart';
 import 'modifica_scadenza_screen.dart';
 import 'nuova_scadenza_screen.dart';
@@ -15,10 +17,12 @@ enum _FiltroStatoReminder { tutte, attive, scadute, eseguite }
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onOpenSync;
+  final VoidCallback onOpenRegistration;
   final ValueNotifier<int>? refreshNotifier;
   const DashboardScreen({
     super.key,
     required this.onOpenSync,
+    required this.onOpenRegistration,
     this.refreshNotifier,
   });
 
@@ -31,6 +35,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   static const Color _rossoScadutaTesto = Color(0xFF990A2C);
   static const Color _rosaScadutaSfondo = Color(0xFFFFEBEE);
   static const Color _bluNonScaduta = Color(0xFF1565C0);
+
+  final TextEditingController _ricercaCtrl = TextEditingController();
+  bool _ricercaAperta = false;
+  String _testoRicerca = '';
 
   List<Scadenza> _scadenze = [];
   List<String> _categorie = [];
@@ -55,11 +63,16 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.refreshNotifier?.addListener(_onExternalRefresh);
+    _ricercaCtrl.addListener(() {
+      if (!mounted) return;
+      setState(() => _testoRicerca = _ricercaCtrl.text);
+    });
     _loadData(checkStartupMultiAlarm: true);
   }
 
   @override
   void dispose() {
+    _ricercaCtrl.dispose();
     widget.refreshNotifier?.removeListener(_onExternalRefresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -88,6 +101,27 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
+
+  bool _corrispondeRicerca(Scadenza s) {
+    if (!_ricercaAperta) return true;
+    final query = _testoRicerca.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    final descrizione = s.titolo.toLowerCase();
+    final note = (s.note ?? '').toLowerCase();
+    return descrizione.contains(query) || note.contains(query);
+  }
+
+  void _attivaRicerca() {
+    setState(() => _ricercaAperta = true);
+  }
+
+  void _chiudiRicerca() {
+    _ricercaCtrl.clear();
+    setState(() {
+      _ricercaAperta = false;
+      _testoRicerca = '';
+    });
+  }
 
   Future<void> _loadData({bool checkStartupMultiAlarm = false}) async {
     setState(() => _loading = true);
@@ -147,6 +181,64 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         _loading = false;
       });
     }
+  }
+
+  Future<void> _apriDialogImpostazioniAvvisi() async {
+    bool ripetiScaduteTmp = _ripetiSveglieScadute;
+    bool allertaMultiplaTmp = _allertaMultiplaAvvio;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text(
+            'Impostazioni sveglie e avvisi',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ripeti sveglie scadute'),
+                subtitle: const Text('Riavvisa ogni giorno all\'orario previsto per le attività scadute'),
+                value: ripetiScaduteTmp,
+                onChanged: (v) => setModalState(() => ripetiScaduteTmp = v),
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Allerta sveglie multiple all\'avvio'),
+                subtitle: const Text('Mostra un avviso se ci sono più sveglie allo stesso orario oggi'),
+                value: allertaMultiplaTmp,
+                onChanged: (v) => setModalState(() => allertaMultiplaTmp = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Annulla'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await AlarmService.instance.setRipetiSveglieScadute(ripetiScaduteTmp);
+                await AlarmService.instance.setAllertaMultiplaAvvio(allertaMultiplaTmp);
+                if (!mounted) return;
+                setState(() {
+                  _ripetiSveglieScadute = ripetiScaduteTmp;
+                  _allertaMultiplaAvvio = allertaMultiplaTmp;
+                });
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                await _loadData(checkStartupMultiAlarm: false);
+              },
+              child: const Text('Salva'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _mostraToastEDialogSveglieMultiple(List<GruppoSveglieOrario> gruppiMultipli) {
@@ -342,155 +434,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     );
   }
 
-  Future<void> _apriPannelloFiltriEImpostazioni() async {
-    var tempStato = _filtroStato;
-    var tempMostraEseguite = _mostraEseguite;
-    var tempRipetiScadute = _ripetiSveglieScadute;
-    var tempAllertaMultipla = _allertaMultiplaAvvio;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.filter_list, color: kAppPrimary),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Filtri e impostazioni sveglie',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Visualizza attività',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Attive (non scadute)'),
-                  value: tempStato == _FiltroStatoReminder.tutte ||
-                      tempStato == _FiltroStatoReminder.attive,
-                  activeColor: kAppPrimary,
-                  onChanged: (val) {
-                    setModalState(() {
-                      if (val == true) {
-                        tempStato = tempStato == _FiltroStatoReminder.scadute
-                            ? _FiltroStatoReminder.tutte
-                            : _FiltroStatoReminder.attive;
-                      } else {
-                        tempStato = _FiltroStatoReminder.scadute;
-                      }
-                    });
-                  },
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Scadute (evidenziate in rosso)'),
-                  value: tempStato == _FiltroStatoReminder.tutte ||
-                      tempStato == _FiltroStatoReminder.scadute,
-                  activeColor: _rossoScadutaBordo,
-                  onChanged: (val) {
-                    setModalState(() {
-                      if (val == true) {
-                        tempStato = tempStato == _FiltroStatoReminder.attive
-                            ? _FiltroStatoReminder.tutte
-                            : _FiltroStatoReminder.scadute;
-                      } else {
-                        tempStato = _FiltroStatoReminder.attive;
-                      }
-                    });
-                  },
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Eseguite (Nascoste di default)'),
-                  subtitle: const Text('Attiva solo se vuoi consultare lo storico completato'),
-                  value: tempMostraEseguite || tempStato == _FiltroStatoReminder.eseguite,
-                  activeColor: kAppPrimary,
-                  onChanged: (val) {
-                    setModalState(() {
-                      tempMostraEseguite = val ?? false;
-                      if (!tempMostraEseguite && tempStato == _FiltroStatoReminder.eseguite) {
-                        tempStato = _FiltroStatoReminder.tutte;
-                      }
-                    });
-                  },
-                ),
-                const Divider(height: 20),
-                const Text(
-                  'Gestione notifiche e sveglie',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Ripeti sveglie attività scadute'),
-                  subtitle: const Text(
-                    "Avvisa ogni giorno all'orario impostato finché non viene segnata eseguita",
-                  ),
-                  value: tempRipetiScadute,
-                  activeColor: kAppPrimary,
-                  onChanged: (val) => setModalState(() => tempRipetiScadute = val),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text("Allerta multipla all'avvio / app attiva"),
-                  subtitle: const Text(
-                    'Mostra alert cumulativo se ci sono più sveglie nello stesso orario e giorno',
-                  ),
-                  value: tempAllertaMultipla,
-                  activeColor: kAppPrimary,
-                  onChanged: (val) => setModalState(() => tempAllertaMultipla = val),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kAppPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    await AlarmService.instance.setRipetiSveglieScadute(tempRipetiScadute);
-                    await AlarmService.instance.setAllertaMultiplaAvvio(tempAllertaMultipla);
-                    if (!mounted) return;
-                    setState(() {
-                      _filtroStato = tempStato;
-                      _mostraEseguite = tempMostraEseguite;
-                      _ripetiSveglieScadute = tempRipetiScadute;
-                      _allertaMultiplaAvvio = tempAllertaMultipla;
-                    });
-                  },
-                  child: const Text(
-                    'Applica filtri e impostazioni',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _modificaScadenza(Scadenza s) async {
     final updated = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => ModificaScadenzaScreen(scadenza: s)),
@@ -533,6 +476,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       if (_filtroCategoria != 'Tutte' && s.categoria != _filtroCategoria) {
         return false;
       }
+      if (!_corrispondeRicerca(s)) {
+        return false;
+      }
 
       if (s.eseguita) {
         return _filtroStato == _FiltroStatoReminder.eseguite || _mostraEseguite;
@@ -559,11 +505,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
+        enableCardToggle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.tune),
-            tooltip: 'Filtri e impostazioni sveglie',
-            onPressed: _apriPannelloFiltriEImpostazioni,
+            icon: Icon(_ricercaAperta ? Icons.search_off : Icons.search),
+            tooltip: 'Cerca attività',
+            onPressed: _ricercaAperta ? _chiudiRicerca : _attivaRicerca,
           ),
           Stack(
             alignment: Alignment.center,
@@ -608,6 +555,67 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 ),
             ],
           ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Impostazioni',
+            onSelected: (value) async {
+              if (value == 'database') {
+                widget.onOpenSync();
+              } else if (value == 'impostazioni_avvisi') {
+                await _apriDialogImpostazioniAvvisi();
+              } else if (value == 'account') {
+                final updated = await showAccountSettingsDialog(context);
+                if (!mounted || !context.mounted) return;
+                if (updated) {
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Account aggiornato.')),
+                  );
+                }
+              } else if (value == 'registrazione') {
+                widget.onOpenRegistration();
+              }
+            },
+            itemBuilder: (_) {
+              final registrato = RegistrationService.instance.isRegistered;
+              return [
+                const PopupMenuItem<String>(
+                  value: 'database',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.storage, color: kAppPrimary),
+                    title: Text('Database'),
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'impostazioni_avvisi',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.alarm, color: kAppPrimary),
+                    title: Text('Impostazioni sveglie'),
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'account',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.manage_accounts,
+                      color: kAppPrimary,
+                    ),
+                    title: Text(
+                      registrato
+                          ? 'Account (attivo)'
+                          : 'Account / Registrati',
+                    ),
+                  ),
+                ),
+              ];
+            },
+          ),
         ],
       ),
       body: RefreshIndicator(
@@ -615,6 +623,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (_ricercaAperta) ...[
+              _buildCampoRicercaTop(),
+              const SizedBox(height: 12),
+            ],
             if (gruppiMultipli.isNotEmpty) ...[
               _buildMultiAlarmDashboardBanner(gruppiMultipli),
               const SizedBox(height: 12),
@@ -634,8 +646,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               scaduteCount: scaduteList.length,
               eseguiteCount: eseguiteList.length,
             ),
-            const SizedBox(height: 12),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             if (filtrate.isEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
@@ -659,9 +670,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      eseguiteList.isNotEmpty && !_mostraEseguite
-                          ? 'Le attività eseguite (${eseguiteList.length}) sono nascoste di default. Usa il filtro "Eseguite" per vederle.'
-                          : 'Tocca "Nuova Scadenza" in basso per inserire un promemoria.',
+                      _ricercaAperta && _testoRicerca.trim().isNotEmpty
+                          ? 'Nessun risultato per "${_testoRicerca.trim()}" tra descrizione e note.'
+                          : (eseguiteList.isNotEmpty && !_mostraEseguite
+                              ? 'Le attività eseguite (${eseguiteList.length}) sono nascoste di default. Usa il filtro "Eseguite" per vederle.'
+                              : 'Tocca "Nuova Scadenza" in basso per inserire un promemoria.'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.black54),
                     ),
@@ -690,6 +703,48 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             'Nuova Scadenza',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCampoRicercaTop() {
+    return TextField(
+      controller: _ricercaCtrl,
+      autofocus: true,
+      decoration: InputDecoration(
+        hintText: 'Cerca in descrizione o note...',
+        prefixIcon: const Icon(Icons.search, color: kAppPrimary),
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_testoRicerca.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.clear),
+                tooltip: 'Cancella testo',
+                onPressed: () => _ricercaCtrl.clear(),
+              ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Chiudi ricerca',
+              onPressed: _chiudiRicerca,
+            ),
+          ],
+        ),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: kAppPrimary, width: 1.5),
         ),
       ),
     );
@@ -908,7 +963,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             const SizedBox(height: 6),
             Text(
               extraInfo,
-              style: TextStyle(color: accent.withOpacity(0.85), fontSize: 12, fontWeight: FontWeight.w500),
+              style: TextStyle(color: accent.withValues(alpha: 0.85), fontSize: 12, fontWeight: FontWeight.w500),
             ),
           ],
         ],

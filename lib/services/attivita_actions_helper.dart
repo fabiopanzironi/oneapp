@@ -139,7 +139,7 @@ class AttivitaActionsHelper {
           ),
           Switch.adaptive(
             value: eseguita,
-            activeColor: const Color(0xFF2E7D32),
+            activeThumbColor: const Color(0xFF2E7D32),
             onChanged: onChanged,
           ),
         ],

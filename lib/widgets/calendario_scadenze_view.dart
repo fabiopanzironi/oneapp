@@ -162,7 +162,7 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
         children: [
           Row(
             children: [
-              IconButton.tonal(
+              IconButton.filledTonal(
                 onPressed: widget.onTapDatabase,
                 icon: const Icon(Icons.storage_rounded, size: 20),
                 tooltip: 'Database SQL',
@@ -195,7 +195,7 @@ class _CalendarioScadenzeViewState extends State<CalendarioScadenzeView> {
                 ),
               ),
               const SizedBox(width: 6),
-              IconButton.tonal(
+              IconButton.filledTonal(
                 onPressed: _vaiAdOggi,
                 icon: const Icon(Icons.today_rounded, size: 20),
                 tooltip: 'Vai a oggi',

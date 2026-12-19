@@ -7,8 +7,8 @@ class SyncService {
   SyncService._();
   static final SyncService instance = SyncService._();
 
-  static const _keyEndpoint = 'lan_sync_endpoint';
-  static const _keyLastSync = 'lan_last_sync';
+  static const _keyEndpoint = 'ainapp_lan_sync_endpoint';
+  static const _keyLastSync = 'ainapp_lan_last_sync';
 
   Future<String> getEndpoint() async {
     final prefs = await SharedPreferences.getInstance();
@@ -30,7 +30,7 @@ class SyncService {
     final scadenze = await DatabaseHelper.instance.getAllScadenze();
 
     final payload = {
-      'device': 'OneApp',
+      'device': 'Ainapp',
       'timestamp': DateTime.now().toIso8601String(),
       'count': scadenze.length,
       'scadenze': scadenze.map((s) => s.toMap()).toList(),

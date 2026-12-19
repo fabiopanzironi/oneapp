@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/scadenza.dart';
-import 'attivita_actions_helper.dart';
+import '../services/attivita_actions_helper.dart';
 
 /// Barra azioni per la schermata di modifica/dettaglio attività:
 /// posiziona "Eseguita" e "Copia" SEMPRE a sinistra del pulsante "Salva".

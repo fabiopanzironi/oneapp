@@ -16,10 +16,12 @@ enum _FiltroStatoReminder { tutte, attive, scadute, eseguite }
 
 class CalendarioScreen extends StatefulWidget {
   final VoidCallback? onOpenDatabase;
+  final ValueNotifier<int>? refreshNotifier;
 
   const CalendarioScreen({
     super.key,
     this.onOpenDatabase,
+    this.refreshNotifier,
   });
 
   @override
@@ -93,7 +95,18 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   @override
   void initState() {
     super.initState();
+    widget.refreshNotifier?.addListener(_onExternalRefresh);
     _load();
+  }
+
+  void _onExternalRefresh() {
+    if (mounted) _load();
+  }
+
+  @override
+  void dispose() {
+    widget.refreshNotifier?.removeListener(_onExternalRefresh);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -340,9 +353,9 @@ class _CalendarioScreenState extends State<CalendarioScreen> {
   }
 
   bool _isAssetPath(String path) =>
-      path.replaceAll(r'', '/').trim().startsWith('assets/');
+      path.replaceAll(r'\', '/').trim().startsWith('assets/');
 
-  String _normalizePath(String path) => path.replaceAll(r'', '/').trim();
+  String _normalizePath(String path) => path.replaceAll(r'\', '/').trim();
 
   Widget _buildAttivitaIcona(Scadenza s) {
     final scaduta = s.isScaduta && !s.eseguita;

@@ -28,12 +28,7 @@ class CategoryService {
 
   static const String _prefsKey = 'oneapp_custom_categories_v1';
   static const String _iconPrefix = 'oneapp_cat_icon_';
-  static const String _presetPromptAskedKey = 'oneapp_preset_10_categories_prompt_asked_v1';
 
-  // Database completamente vuoto alla prima installazione
-  static const List<String> _defaultCategories = [];
-
-  // 10 categorie essenziali inserite automaticamente su richiesta al primo accesso alla gestione categorie
   static const List<MapEntry<String, String>> preset10Categories = [
     MapEntry('Condominio', 'assets/images/011_casa.png'),
     MapEntry('Gas', 'assets/images/004_ricevuta.png'),
@@ -85,7 +80,7 @@ class CategoryService {
             .map((e) => e.replaceAll(r'\', '/').trim())
             .where((e) => e.startsWith('assets/images/') && hasExt(e))
             .toSet()
-          .toList()
+            .toList()
           ..sort();
       } catch (_) {
         return [];
@@ -216,9 +211,7 @@ class CategoryService {
     final clean = categoryName.trim();
     if (clean.isEmpty) return false;
     final count = await countAssociatedActivities(clean);
-    if (count > 0) {
-      return false;
-    }
+    if (count > 0) return false;
 
     final current = await getCategories();
     current.removeWhere((c) => c.toLowerCase() == clean.toLowerCase());
@@ -339,9 +332,7 @@ class CategoryService {
                             ),
                             child: Column(
                               children: [
-                                Expanded(
-                                  child: Image.asset(asset, fit: BoxFit.contain),
-                                ),
+                                Expanded(child: Image.asset(asset, fit: BoxFit.contain)),
                                 const SizedBox(height: 4),
                                 Text(
                                   asset.split('/').last,
@@ -378,9 +369,7 @@ class CategoryService {
 
     final docsDir = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(docsDir.path, 'categorie_imgs'));
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
+    if (!await dir.exists()) await dir.create(recursive: true);
     final ext = p.extension(picked.path).isNotEmpty ? p.extension(picked.path) : '.png';
     final dest = p.join(dir.path, 'cat_${DateTime.now().millisecondsSinceEpoch}$ext');
     await File(picked.path).copy(dest);
@@ -391,12 +380,7 @@ class CategoryService {
     BuildContext context, {
     ValueChanged<String>? onCreated,
   }) async {
-    await _showCategoryEditorDialog(
-      context,
-      onSaved: (savedName) {
-        if (onCreated != null) onCreated(savedName);
-      },
-    );
+    await _showCategoryEditorDialog(context, onSaved: onCreated);
   }
 
   Future<void> showEditCategoryDialog(
@@ -410,9 +394,7 @@ class CategoryService {
       context,
       existingName: existingName,
       existingIcon: existingIcon,
-      onSaved: (savedName) {
-        if (onUpdated != null) onUpdated(savedName);
-      },
+      onSaved: onUpdated,
     );
   }
 
@@ -495,9 +477,7 @@ class CategoryService {
                       OutlinedButton.icon(
                         onPressed: () async {
                           final picked = await _pickAssetIcon(ctx, selectedIcon);
-                          if (picked != null) {
-                            setDialogState(() => selectedIcon = picked);
-                          }
+                          if (picked != null) setDialogState(() => selectedIcon = picked);
                         },
                         icon: const Icon(Icons.apps, size: 18),
                         label: const Text('Scegli icona app'),
@@ -506,9 +486,7 @@ class CategoryService {
                         OutlinedButton.icon(
                           onPressed: () async {
                             final picked = await _pickGalleryIcon();
-                            if (picked != null) {
-                              setDialogState(() => selectedIcon = picked);
-                            }
+                            if (picked != null) setDialogState(() => selectedIcon = picked);
                           },
                           icon: const Icon(Icons.photo_library_outlined, size: 18),
                           label: const Text('Galleria'),
@@ -519,10 +497,7 @@ class CategoryService {
               ),
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Annulla'),
-              ),
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Annulla')),
               ElevatedButton(
                 onPressed: () async {
                   final newName = ctrl.text.trim();
@@ -547,9 +522,7 @@ class CategoryService {
                     await addCategory(newName, iconPath: selectedIcon);
                   }
 
-                  if (ctx.mounted) {
-                    Navigator.of(ctx).pop(newName);
-                  }
+                  if (ctx.mounted) Navigator.of(ctx).pop(newName);
                 },
                 child: const Text('Salva'),
               ),
@@ -562,29 +535,6 @@ class CategoryService {
     if (saved != null && saved.isNotEmpty && onSaved != null) {
       onSaved(saved);
     }
-  }
-
-  Future<bool> hasAskedPresetCategoriesPrompt() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_presetPromptAskedKey) ?? false;
-  }
-
-  Future<void> resetAllCategoriesStorage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final current = await getCategories();
-    for (final c in current) {
-      await prefs.remove('$_iconPrefix${c.toLowerCase()}');
-    }
-    for (final entry in preset10Categories) {
-      await prefs.remove('$_iconPrefix${entry.key.toLowerCase()}');
-    }
-    await prefs.remove(_prefsKey);
-    await prefs.remove(_presetPromptAskedKey);
-  }
-
-  Future<void> markPresetCategoriesPromptAsked() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_presetPromptAskedKey, true);
   }
 
   Future<int> addPreset10Categories() async {
@@ -601,9 +551,7 @@ class CategoryService {
     final blockedBy = <String>[];
     for (final entry in preset10Categories) {
       final count = await countAssociatedActivities(entry.key);
-      if (count > 0) {
-        blockedBy.add('${entry.key} ($count)');
-      }
+      if (count > 0) blockedBy.add('${entry.key} ($count)');
     }
     if (blockedBy.isNotEmpty) {
       return PresetRemoveResult(blocked: true, blockedBy: blockedBy, removedCount: 0);
@@ -621,84 +569,46 @@ class CategoryService {
     BuildContext context, {
     VoidCallback? onChanged,
   }) async {
-    final alreadyAsked = await hasAskedPresetCategoriesPrompt();
-    if (!alreadyAsked && context.mounted) {
-      await markPresetCategoriesPromptAsked();
-      if (!context.mounted) return;
-      final insertNow = await showDialog<bool>(
-        context: context,
-        builder: (promptCtx) => AlertDialog(
-          title: const Text('10 categorie essenziali'),
-          content: const Text(
-            'Vuoi inserire subito 10 categorie di base (Condominio, Gas, Luce, Telefono, Affitto, Assicurazioni, Tasse e Imposte, Auto e Trasporti, Salute e Spese Mediche, Altro) con relative icone? Potrai rimuoverle in seguito se non hanno attività associate.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(promptCtx).pop(false),
-              child: const Text('No, grazie'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(promptCtx).pop(true),
-              child: const Text('Inserisci 10'),
-            ),
-          ],
-        ),
-      );
-      if (insertNow == true) {
-        await addPreset10Categories();
-        if (onChanged != null) onChanged();
-      }
-      if (!context.mounted) return;
-    }
+    const navyPrimary = Color(0xFF0A397A);
+    const softSlate = Color(0xFFE6ECF4);
+    const mutedText = Color(0xFF6B7280);
 
-    Future<void> confermaciEInserisci10(BuildContext hostCtx, StateSetter setDialogState) async {
+    Future<void> confermaciEInserisci10(BuildContext hostCtx, StateSetter setSheetState) async {
       final ok = await showDialog<bool>(
         context: hostCtx,
         builder: (cCtx) => AlertDialog(
-          title: const Text('Inserisci 10 categorie'),
+          title: const Text('Aggiungi 10 categorie'),
           content: const Text(
-            'Confermi di voler aggiungere le 10 categorie essenziali con icone al database? Le categorie già presenti non verranno duplicate.',
+            'Confermi di voler aggiungere le 10 categorie essenziali con icone? Le categorie già presenti non verranno duplicate.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(cCtx).pop(false),
-              child: const Text('Annulla'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(cCtx).pop(true),
-              child: const Text('Inserisci'),
-            ),
+            TextButton(onPressed: () => Navigator.of(cCtx).pop(false), child: const Text('Annulla')),
+            ElevatedButton(onPressed: () => Navigator.of(cCtx).pop(true), child: const Text('Aggiungi')),
           ],
         ),
       );
       if (ok != true || !hostCtx.mounted) return;
       final added = await addPreset10Categories();
       if (onChanged != null) onChanged();
-      setDialogState(() {});
+      setSheetState(() {});
       if (!hostCtx.mounted) return;
       ScaffoldMessenger.of(hostCtx).showSnackBar(
         SnackBar(content: Text('Aggiunte $added categorie essenziali.')),
       );
     }
 
-    Future<void> confermaciERimuovi10(BuildContext hostCtx, StateSetter setDialogState) async {
+    Future<void> confermaciERimuovi10(BuildContext hostCtx, StateSetter setSheetState) async {
       final ok = await showDialog<bool>(
         context: hostCtx,
         builder: (cCtx) => AlertDialog(
           title: const Text('Rimuovi 10 categorie'),
           content: const Text(
-            'Vuoi rimuovere le 10 categorie essenziali? L\'operazione è consentita solo se nessuna di esse ha attività associate.',
+            "Vuoi rimuovere le 10 categorie essenziali? L'operazione è consentita solo se nessuna di esse ha attività associate.",
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(cCtx).pop(false),
-              child: const Text('Annulla'),
-            ),
+            TextButton(onPressed: () => Navigator.of(cCtx).pop(false), child: const Text('Annulla')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-              ),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
               onPressed: () => Navigator.of(cCtx).pop(true),
               child: const Text('Rimuovi'),
             ),
@@ -717,114 +627,179 @@ class CategoryService {
               'Impossibile rimuovere le categorie perché risultano già attività associate a: ${res.blockedBy.take(5).join(', ')}${res.blockedBy.length > 5 ? '...' : ''}.',
             ),
             actions: [
-              ElevatedButton(
-                onPressed: () => Navigator.of(errCtx).pop(),
-                child: const Text('OK'),
-              ),
+              ElevatedButton(onPressed: () => Navigator.of(errCtx).pop(), child: const Text('OK')),
             ],
           ),
         );
         return;
       }
       if (onChanged != null) onChanged();
-      setDialogState(() {});
+      setSheetState(() {});
       if (!hostCtx.mounted) return;
       ScaffoldMessenger.of(hostCtx).showSnackBar(
         SnackBar(content: Text('Rimosse ${res.removedCount} categorie.')),
       );
     }
 
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
+        builder: (ctx, setSheetState) {
           return FutureBuilder<List<String>>(
             future: getCategories(),
             builder: (context, snapshot) {
-              final cats = snapshot.data ?? [];
-              return AlertDialog(
-                title: const Text('Gestisci Categorie'),
-                content: SizedBox(
-                  width: 400,
-                  height: 360,
-                  child: cats.isEmpty
-                      ? const Center(child: Text('Nessuna categoria presente'))
-                      : ListView.separated(
-                          itemCount: cats.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (_, idx) {
-                            final catName = cats[idx];
-                            return FutureBuilder<List<dynamic>>(
-                              future: Future.wait([
-                                countAssociatedActivities(catName),
-                                getCategoryIcon(catName),
-                              ]),
-                              builder: (context, metaSnap) {
-                                final count = (metaSnap.data?[0] as int?) ?? 0;
-                                final catIcon = metaSnap.data?[1] as String?;
-                                return ListTile(
-                                  leading: buildCategoryIconPreview(catIcon, size: 36),
-                                  title: Text(catName),
-                                  subtitle: Text(
-                                    count == 0
-                                        ? 'Nessuna attività associata'
-                                        : '$count attività associate',
-                                  ),
-                                  trailing: const Icon(Icons.chevron_right),
-                                  onTap: () async {
-                                    await showCategoryDetailDialog(
-                                      ctx,
-                                      categoryName: catName,
-                                      associatedCount: count,
-                                      onChanged: () {
-                                        if (onChanged != null) onChanged();
-                                        setDialogState(() {});
-                                      },
-                                    );
-                                  },
-                                );
+              final cats = snapshot.data ?? const <String>[];
+              final isEmpty = cats.isEmpty;
+
+              return SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF9CA3AF),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Gestisci categorie',
+                              style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Color(0xFF111827)),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Chiudi',
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            icon: const Icon(Icons.close, color: Color(0xFF1F2937)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      if (isEmpty) ...[
+                        const SizedBox(height: 12),
+                        Center(
+                          child: Container(
+                            width: 78,
+                            height: 78,
+                            decoration: BoxDecoration(color: softSlate, borderRadius: BorderRadius.circular(20)),
+                            child: const Icon(Icons.folder_outlined, size: 40, color: Color(0xFF64748B)),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Nessuna categoria',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w500, color: Color(0xFF1F2937)),
+                        ),
+                        const SizedBox(height: 22),
+                      ] else ...[
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.42),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: cats.length,
+                            separatorBuilder: (_, __) => const Divider(height: 1),
+                            itemBuilder: (_, idx) {
+                              final catName = cats[idx];
+                              return FutureBuilder<List<dynamic>>(
+                                future: Future.wait([
+                                  countAssociatedActivities(catName),
+                                  getCategoryIcon(catName),
+                                ]),
+                                builder: (context, metaSnap) {
+                                  final count = (metaSnap.data?[0] as int?) ?? 0;
+                                  final catIcon = metaSnap.data?[1] as String?;
+                                  return ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                    leading: buildCategoryIconPreview(catIcon, size: 36),
+                                    title: Text(catName, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    subtitle: Text(
+                                      count == 0 ? 'Nessuna attività associata' : '$count attività associate',
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () async {
+                                      await showCategoryDetailDialog(
+                                        ctx,
+                                        categoryName: catName,
+                                        associatedCount: count,
+                                        onChanged: () {
+                                          if (onChanged != null) onChanged();
+                                          setSheetState(() {});
+                                        },
+                                      );
+                                    },
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      SizedBox(
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: navyPrimary,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: () async {
+                            await showAddCategoryDialog(
+                              ctx,
+                              onCreated: (_) {
+                                if (onChanged != null) onChanged();
+                                setSheetState(() {});
                               },
                             );
                           },
+                          icon: const Icon(Icons.add, size: 20),
+                          label: const Text('Nuova categoria', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                         ),
-                ),
-                actions: [
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    alignment: WrapAlignment.end,
-                    children: [
-                      TextButton.icon(
-                        onPressed: () => confermaciEInserisci10(ctx, setDialogState),
-                        icon: const Icon(Icons.playlist_add, size: 18),
-                        label: const Text('+10 Categorie'),
                       ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: Colors.red),
-                        onPressed: () => confermaciERimuovi10(ctx, setDialogState),
-                        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                        label: const Text('Rimuovi 10'),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: navyPrimary,
+                            side: const BorderSide(color: navyPrimary, width: 1.4),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onPressed: () => confermaciEInserisci10(ctx, setSheetState),
+                          icon: const Icon(Icons.playlist_add, size: 20),
+                          label: const Text('Aggiungi 10 categorie', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        ),
                       ),
+                      const SizedBox(height: 8),
                       TextButton.icon(
-                        onPressed: () async {
-                          await showAddCategoryDialog(
-                            ctx,
-                            onCreated: (_) {
-                              if (onChanged != null) onChanged();
-                              setDialogState(() {});
-                            },
-                          );
-                        },
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Nuova'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        child: const Text('Chiudi'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: cats.isEmpty ? mutedText.withValues(alpha: 0.65) : mutedText,
+                        ),
+                        onPressed: () => confermaciERimuovi10(ctx, setSheetState),
+                        icon: const Icon(Icons.delete_outline, size: 19),
+                        label: const Text('Rimuovi 10', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
                       ),
                     ],
                   ),
-                ],
+                ),
               );
             },
           );
@@ -851,7 +826,7 @@ class CategoryService {
         builder: (ctx, setDetailState) {
           final hasIcon = selectedIcon != null && selectedIcon!.trim().isNotEmpty;
           return AlertDialog(
-            title: Text('Dettaglio Categoria'),
+            title: const Text('Dettaglio Categoria'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -860,16 +835,11 @@ class CategoryService {
                   TextField(
                     controller: nameCtrl,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(
-                      labelText: 'Nome categoria',
-                      border: OutlineInputBorder(),
-                    ),
+                    decoration: const InputDecoration(labelText: 'Nome categoria', border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    associatedCount == 0
-                        ? 'Attività associate: nessuna'
-                        : 'Attività associate: $associatedCount',
+                    associatedCount == 0 ? 'Attività associate: nessuna' : 'Attività associate: $associatedCount',
                     style: const TextStyle(fontSize: 12.5, color: Colors.black54),
                   ),
                   const SizedBox(height: 12),
@@ -888,14 +858,9 @@ class CategoryService {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Icona associata',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                              ),
+                              const Text('Icona associata', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                               Text(
-                                hasIcon
-                                    ? selectedIcon!.split('/').last
-                                    : 'Nessuna icona associata',
+                                hasIcon ? selectedIcon!.split('/').last : 'Nessuna icona associata',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 11.5, color: Colors.black54),
@@ -920,9 +885,7 @@ class CategoryService {
                       OutlinedButton.icon(
                         onPressed: () async {
                           final picked = await _pickAssetIcon(ctx, selectedIcon);
-                          if (picked != null) {
-                            setDetailState(() => selectedIcon = picked);
-                          }
+                          if (picked != null) setDetailState(() => selectedIcon = picked);
                         },
                         icon: const Icon(Icons.apps, size: 18),
                         label: const Text('Scegli icona app'),
@@ -931,9 +894,7 @@ class CategoryService {
                         OutlinedButton.icon(
                           onPressed: () async {
                             final picked = await _pickGalleryIcon();
-                            if (picked != null) {
-                              setDetailState(() => selectedIcon = picked);
-                            }
+                            if (picked != null) setDetailState(() => selectedIcon = picked);
                           },
                           icon: const Icon(Icons.photo_library_outlined, size: 18),
                           label: const Text('Galleria'),
@@ -942,10 +903,7 @@ class CategoryService {
                   ),
                   const Divider(height: 24),
                   OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.red,
-                      side: const BorderSide(color: Colors.redAccent),
-                    ),
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.red, side: const BorderSide(color: Colors.redAccent)),
                     onPressed: () async {
                       if (associatedCount > 0) {
                         if (!ctx.mounted) return;
@@ -954,13 +912,10 @@ class CategoryService {
                           builder: (errCtx) => AlertDialog(
                             title: const Text('Eliminazione non consentita'),
                             content: Text(
-                              'La categoria "$categoryName" ha $associatedCount attività associate e non può essere eliminata. Riassegna o rimuovi prima quelle attività.',
+                              'La categoria "$categoryName" ha $associatedCount attività associate e non può essere eliminata.',
                             ),
                             actions: [
-                              ElevatedButton(
-                                onPressed: () => Navigator.of(errCtx).pop(),
-                                child: const Text('OK'),
-                              ),
+                              ElevatedButton(onPressed: () => Navigator.of(errCtx).pop(), child: const Text('OK')),
                             ],
                           ),
                         );
@@ -972,19 +927,11 @@ class CategoryService {
                         context: ctx,
                         builder: (confCtx) => AlertDialog(
                           title: const Text('Conferma eliminazione'),
-                          content: Text(
-                            'Vuoi davvero eliminare la categoria "$categoryName"?',
-                          ),
+                          content: Text('Vuoi davvero eliminare la categoria "$categoryName"?'),
                           actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(confCtx).pop(false),
-                              child: const Text('Annulla'),
-                            ),
+                            TextButton(onPressed: () => Navigator.of(confCtx).pop(false), child: const Text('Annulla')),
                             ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.red,
-                                foregroundColor: Colors.white,
-                              ),
+                              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
                               onPressed: () => Navigator.of(confCtx).pop(true),
                               child: const Text('Elimina'),
                             ),
@@ -996,11 +943,7 @@ class CategoryService {
                         final ok = await deleteCategory(categoryName);
                         if (!ok && ctx.mounted) {
                           ScaffoldMessenger.of(ctx).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Impossibile eliminare "$categoryName": ha attività associate.',
-                              ),
-                            ),
+                            SnackBar(content: Text('Impossibile eliminare "$categoryName": ha attività associate.')),
                           );
                         } else {
                           if (onChanged != null) onChanged();
@@ -1015,21 +958,13 @@ class CategoryService {
               ),
             ),
             actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Annulla'),
-              ),
+              TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Annulla')),
               ElevatedButton(
                 onPressed: () async {
                   final newName = nameCtrl.text.trim();
                   if (newName.isEmpty) return;
 
-                  final ok = await updateCategory(
-                    categoryName,
-                    newName,
-                    iconPath: selectedIcon,
-                    updateIcon: true,
-                  );
+                  final ok = await updateCategory(categoryName, newName, iconPath: selectedIcon, updateIcon: true);
                   if (!ok) {
                     if (ctx.mounted) {
                       ScaffoldMessenger.of(ctx).showSnackBar(
@@ -1049,5 +984,16 @@ class CategoryService {
         },
       ),
     );
+  }
+
+  Future<void> resetAllCategoriesStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final keys = prefs.getKeys().where((k) => k.contains('categor') || k.contains('preset_10_categories')).toList();
+      for (final k in keys) {
+        await prefs.remove(k);
+      }
+    } catch (_) {}
+    await getCategories();
   }
 }

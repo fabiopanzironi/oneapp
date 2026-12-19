@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/category_service.dart';
+import '../services/registration_service.dart';
+import '../services/update_prompt_service.dart';
+import '../widgets/registration_unlock_dialog.dart';
 import '../services/unofficial_features_service.dart';
 import 'calendario_screen.dart';
 import 'cards_screen.dart';
@@ -14,17 +17,29 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
   bool _unofficialEnabled = false;
+  bool _categoriesOpen = false;
   final ValueNotifier<int> _dbRefreshNotifier = ValueNotifier<int>(0);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _unofficialEnabled = UnofficialFeaturesService.instance.isEnabled;
     UnofficialFeaturesService.instance.enabledNotifier.addListener(_onUnofficialChanged);
     _initUnofficialSetting();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdatePromptService.instance.checkAndShowIfAvailable(context);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      UpdatePromptService.instance.checkAndShowIfAvailable(context);
+    }
   }
 
   Future<void> _initUnofficialSetting() async {
@@ -51,80 +66,10 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     UnofficialFeaturesService.instance.enabledNotifier.removeListener(_onUnofficialChanged);
     _dbRefreshNotifier.dispose();
     super.dispose();
-  }
-
-  Future<void> _handleUnofficialTogglePrompt() async {
-    final currentlyEnabled = UnofficialFeaturesService.instance.isEnabled;
-
-    if (!currentlyEnabled) {
-      final confirmEnable = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Funzionalità OneApp non ufficiali'),
-          content: const Text(
-            'È stato richiesto di attivare tutte le funzionalità di OneApp non ufficiali (inclusa la sezione Card). Vuoi attivarle da ora in poi?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Annulla'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Attiva'),
-            ),
-          ],
-        ),
-      );
-      if (confirmEnable == true) {
-        await UnofficialFeaturesService.instance.setEnabled(true);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Funzionalità OneApp non ufficiali attivate.'),
-          ),
-        );
-      }
-    } else {
-      final confirmHide = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Nascondi funzionalità non ufficiali'),
-          content: const Text(
-            'Vuoi nascondere le funzionalità non ufficiali di OneApp (inclusa la sezione Card)?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Mantieni attive'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Nascondi'),
-            ),
-          ],
-        ),
-      );
-      if (confirmHide == true) {
-        await UnofficialFeaturesService.instance.setEnabled(false);
-        if (!mounted) return;
-        setState(() {
-          if (_index > 1) _index = 0;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Funzionalità OneApp non ufficiali nascoste.'),
-          ),
-        );
-      }
-    }
   }
 
   Future<void> _openDatabase() async {
@@ -139,70 +84,28 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _openCategorie() async {
-    await CategoryService.instance.showManageCategoriesDialog(
-      context,
-      onChanged: () async {
-        if (!mounted) return;
-        setState(() {});
-      },
-    );
+    if (_categoriesOpen) return;
+    setState(() => _categoriesOpen = true);
+    try {
+      await CategoryService.instance.showManageCategoriesDialog(context);
+    } finally {
+      if (mounted) {
+        _dbRefreshNotifier.value++;
+        setState(() => _categoriesOpen = false);
+      }
+    }
   }
 
-  Future<void> _mostraMenuAltro() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const Text(
-                'Altre funzioni',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                leading: const Icon(Icons.storage, color: kAppPrimary),
-                title: const Text('Database', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Backup, importazione e gestione archivio'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  await _openDatabase();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.folder_open, color: kAppPrimary),
-                title: const Text('Categorie', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Crea, gestisci o elimina categorie'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  await _openCategorie();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  Future<void> _openRegistration() async {
+    if (!mounted || RegistrationService.instance.isRegistered) return;
+    final registrato = await showRegistrationUnlockDialog(context);
+    if (!mounted) return;
+    if (registrato) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Registrazione completata. Account Ainapp attivo!')),
+      );
+    }
   }
 
   @override
@@ -211,11 +114,13 @@ class _HomeShellState extends State<HomeShell> {
       DashboardScreen(
         key: const ValueKey('dash_page'),
         onOpenSync: _openDatabase,
+        onOpenRegistration: _openRegistration,
         refreshNotifier: _dbRefreshNotifier,
       ),
       CalendarioScreen(
         key: const ValueKey('cal_page'),
         onOpenDatabase: _openDatabase,
+        refreshNotifier: _dbRefreshNotifier,
       ),
       if (_unofficialEnabled)
         const CardsScreen(
@@ -224,7 +129,10 @@ class _HomeShellState extends State<HomeShell> {
     ];
 
     final safeIndex = _index < pages.length ? _index : 0;
-    final menuDestinationIndex = _unofficialEnabled ? 3 : 2;
+    const categoriesDestinationIndex = 2;
+    final selectedDestination = _categoriesOpen
+        ? categoriesDestinationIndex
+        : (safeIndex == 2 ? 3 : safeIndex);
 
     final destinations = <NavigationDestination>[
       const NavigationDestination(
@@ -237,31 +145,31 @@ class _HomeShellState extends State<HomeShell> {
         selectedIcon: Icon(Icons.calendar_month),
         label: 'Calendario',
       ),
+      const NavigationDestination(
+        icon: Icon(Icons.folder_outlined),
+        selectedIcon: Icon(Icons.folder),
+        label: 'Categorie',
+      ),
       if (_unofficialEnabled)
         const NavigationDestination(
           icon: Icon(Icons.credit_card_outlined),
           selectedIcon: Icon(Icons.credit_card),
           label: 'Card',
         ),
-      const NavigationDestination(
-        icon: Icon(Icons.menu),
-        selectedIcon: Icon(Icons.menu),
-        label: 'Menu',
-      ),
     ];
 
     return Scaffold(
       body: pages[safeIndex],
       bottomNavigationBar: NavigationBar(
-        selectedIndex: safeIndex,
+        selectedIndex: selectedDestination,
         indicatorColor: kAppAccentSoft,
         backgroundColor: Colors.white,
         onDestinationSelected: (idx) {
-          if (idx == menuDestinationIndex) {
-            _mostraMenuAltro();
+          if (idx == categoriesDestinationIndex) {
+            _openCategorie();
             return;
           }
-          setState(() => _index = idx);
+          setState(() => _index = idx == 3 ? 2 : idx);
         },
         destinations: destinations,
       ),

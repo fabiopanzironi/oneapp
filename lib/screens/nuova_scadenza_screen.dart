@@ -65,7 +65,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
 
   String? _imagePath;
   bool _iconaPersonalizzataUtente = false;
-  List<String> _allegatiPaths = [];
+  final List<String> _allegatiPaths = [];
   String _selectedOccorrenzaId = '6_mesi';
 
   bool _ripetizioneAperta = false;
@@ -329,7 +329,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
                                   child: Container(
                                     decoration: BoxDecoration(
                                       color: isSelected
-                                          ? kAppPrimary.withOpacity(0.08)
+                                          ? kAppPrimary.withValues(alpha: 0.08)
                                           : Colors.grey.shade50,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
@@ -866,7 +866,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
             ),
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
-              value: catItems.contains(_categoria)
+              initialValue: catItems.contains(_categoria)
                   ? _categoria
                   : (catItems.isNotEmpty ? catItems.first : null),
               decoration: InputDecoration(
@@ -947,7 +947,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Promemoria anticipato'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _svegliaAnticipoAttiva,
                     onChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
                   ),
@@ -970,7 +970,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Sveglia alla scadenza'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _svegliaAttiva,
                     onChanged: (v) => setState(() => _svegliaAttiva = v),
                   ),
@@ -1067,7 +1067,7 @@ class _NuovaScadenzaScreenState extends State<NuovaScadenzaScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('È un incasso (Entrata)'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _isEntrata,
                     onChanged: (v) => setState(() => _isEntrata = v),
                   ),

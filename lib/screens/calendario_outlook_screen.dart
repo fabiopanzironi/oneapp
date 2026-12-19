@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/scadenza.dart';
 import '../widgets/scadenza_form_dialog.dart';
+import '../widgets/categoria_outlook_style.dart';
 
 class CalendarioOutlookView extends StatefulWidget {
   final List<Scadenza> scadenze;

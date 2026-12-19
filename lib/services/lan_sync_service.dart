@@ -4,8 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/scadenza.dart';
 
 class LanSyncService {
-  static const _keyBaseUrl = 'lan_sql_api_url';
-  static const _keyLastSync = 'lan_last_sync_utc';
+  static const _keyBaseUrl = 'ainapp_lan_sql_api_url';
+  static const _keyLastSync = 'ainapp_lan_last_sync_utc';
 
   Future<String> getBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();

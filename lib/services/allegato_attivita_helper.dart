@@ -11,7 +11,7 @@ import 'package:path_provider/path_provider.dart';
 class AllegatoAttivitaHelper {
   AllegatoAttivitaHelper._();
 
-  static const MethodChannel _openFileChannel = MethodChannel('oneapp/open_file');
+  static const MethodChannel _openFileChannel = MethodChannel('ainapp/open_file');
 
   static const List<String> estensioniConsentite = [
     'pdf',

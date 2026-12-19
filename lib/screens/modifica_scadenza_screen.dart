@@ -16,6 +16,8 @@ import '../services/allegato_attivita_helper.dart';
 import '../services/attivita_actions_helper.dart';
 import '../services/category_service.dart';
 import '../services/database_helper.dart';
+import '../services/registration_service.dart';
+import '../widgets/registration_unlock_dialog.dart';
 import '../widgets/oneapp_top_header.dart';
 
 class _AnticipoOption {
@@ -56,6 +58,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
   late bool _eseguita;
   late bool _attiva;
 
+  bool _savingActivity = false;
   bool _ripetizioneAperta = false;
   bool _allegatiAperti = false;
   bool _importoAperto = false;
@@ -338,7 +341,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                                   child: Container(
                                     decoration: BoxDecoration(
                                       color: isSelected
-                                          ? kAppPrimary.withOpacity(0.08)
+                                          ? kAppPrimary.withValues(alpha: 0.08)
                                           : Colors.grey.shade50,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
@@ -738,34 +741,64 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
     );
   }
 
+  Future<void> _salvaERientra(Scadenza aggiornata) async {
+    if (_savingActivity) return;
+    _savingActivity = true;
+    try {
+      final db = DatabaseHelper.instance;
+      final precedente = aggiornata.id == null
+          ? null : await db.getScadenzaById(aggiornata.id!);
+      final aggiornate = await db.updateScadenza(aggiornata);
+      await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
+      if (!mounted) return;
+      if (aggiornate > 0 && precedente != null &&
+          !precedente.eseguita && aggiornata.eseguita) {
+        try {
+          final completate = (await db.getAllScadenze())
+              .where((s) => s.eseguita).length;
+          if (!mounted) return;
+          final mostra = await RegistrationService.instance
+              .claimRegistrationInvitation(completate);
+          if (!mounted) return;
+          if (mostra) {
+            final registrato = await showRegistrationUnlockDialog(
+              context, milestone: true,
+            );
+            if (!mounted) return;
+            if (registrato) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Registrazione completata. Account Ainapp attivo!')),
+              );
+            }
+          }
+        } catch (e) {
+          debugPrint('Errore invito registrazione: $e');
+        }
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } finally {
+      _savingActivity = false;
+    }
+  }
+
   Future<void> _toggleEseguitaERientra() async {
+    if (_savingActivity) return;
     final nuovoStato = !_eseguita;
     setState(() => _eseguita = nuovoStato);
-    final aggiornata = _costruisciScadenzaAggiornata().copyWith(
-      eseguita: nuovoStato,
-      synced: false,
-    );
-    await DatabaseHelper.instance.updateScadenza(aggiornata);
-    await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
-    if (!mounted) return;
-    Navigator.of(context).pop(true);
+    await _salvaERientra(_costruisciScadenzaAggiornata().copyWith(
+      eseguita: nuovoStato, synced: false,
+    ));
   }
 
   Future<void> _salva() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_savingActivity || !_formKey.currentState!.validate()) return;
     if (_categoria.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Seleziona o crea una categoria.')),
       );
       return;
     }
-    final aggiornata = _costruisciScadenzaAggiornata();
-
-    await DatabaseHelper.instance.updateScadenza(aggiornata);
-    await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
-
-    if (!mounted) return;
-    Navigator.of(context).pop(true);
+    await _salvaERientra(_costruisciScadenzaAggiornata());
   }
 
   Future<void> _copiaAttivita() async {
@@ -921,7 +954,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                   child: Row(
                     children: [
                       Icon(Icons.copy_rounded, color: Color(0xFF1565C0), size: 20),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       Text('Copia'),
                     ],
                   ),
@@ -931,7 +964,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                   child: Row(
                     children: [
                       Icon(Icons.delete_outline, color: kAppDanger, size: 20),
-                      const SizedBox(width: 10),
+                      SizedBox(width: 10),
                       Text('Elimina', style: TextStyle(color: kAppDanger)),
                     ],
                   ),
@@ -1037,7 +1070,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
             ),
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
-              value: catItems.contains(_categoria)
+              initialValue: catItems.contains(_categoria)
                   ? _categoria
                   : (catItems.isNotEmpty ? catItems.first : null),
               decoration: InputDecoration(
@@ -1092,21 +1125,21 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Segnata come eseguita'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _eseguita,
                     onChanged: (v) => setState(() => _eseguita = v),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Scadenza attiva'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _attiva,
                     onChanged: (v) => setState(() => _attiva = v),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Promemoria anticipato'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _svegliaAnticipoAttiva,
                     onChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
                   ),
@@ -1129,7 +1162,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Sveglia alla scadenza'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _svegliaAttiva,
                     onChanged: (v) => setState(() => _svegliaAttiva = v),
                   ),
@@ -1255,7 +1288,7 @@ class _ModificaScadenzaScreenState extends State<ModificaScadenzaScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('È un incasso (Entrata)'),
-                    activeColor: kAppPrimary,
+                    activeThumbColor: kAppPrimary,
                     value: _isEntrata,
                     onChanged: (v) => setState(() => _isEntrata = v),
                   ),
