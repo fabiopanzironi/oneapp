@@ -1,5 +1,5 @@
 import 'package:ainapp/main.dart';
-import 'package:ainapp/widgets/oneapp_top_header.dart';
+import 'package:ainapp/widgets/common/oneapp_top_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,7 +8,7 @@ void main() {
     expect(const Ainapp(), isA<StatefulWidget>());
   });
 
-  testWidgets('Header shows Ainapp and page subtitle', (tester) async {
+  testWidgets('Header shows only Ainapp, even when a legacy subtitle is supplied', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -18,6 +18,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Ainapp'), findsOneWidget);
-    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Dashboard'), findsNothing);
   });
 }

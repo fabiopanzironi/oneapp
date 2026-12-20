@@ -1,11 +1,11 @@
 {
-    "name": "OneApp",
-    "short_name": "OneApp",
+    "name": "Ainapp",
+    "short_name": "Ainapp",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#1E88E5",
-    "description": "OneApp - Gestione Scadenze, Sveglie, Carte Fedelta e Sincronizzazione LAN SQL Server",
+    "description": "Ainapp - Gestione Scadenze, Sveglie, Carte Fedelta e Sincronizzazione LAN SQL Server",
     "orientation": "portrait-primary",
     "icons": [
         {

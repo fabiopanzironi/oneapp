@@ -1,0 +1,97 @@
+part of 'nuova_scadenza_screen.dart';
+
+mixin _NewActivityPersistence on _NewActivityStateBase {
+  @override
+  int _calcolaNumeroOccorrenze() {
+    final opt = _occorrenzaOptions.firstWhere(
+      (o) => o.id == _selectedOccorrenzaId,
+      orElse: () => _occorrenzaOptions[3],
+    );
+    if (opt.numeroFisso != null) {
+      return opt.numeroFisso!;
+    }
+    final mesiTot = opt.mesiOrizzonte ?? 6;
+    final stepMesi = (mesiPerPeriodicita(_periodicita) ?? 1);
+    final count = mesiTot ~/ stepMesi;
+    return count < 1 ? 1 : count;
+  }
+
+  @override
+  Future<void> _salva() async {
+    if (_savingActivity) return;
+    if (!_formKey.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Inserisci un titolo per la scadenza.')),
+      );
+      return;
+    }
+
+    setState(() => _savingActivity = true);
+    try {
+      String categoriaFinale = (_categoria ?? '').trim();
+      if (categoriaFinale.isEmpty) {
+        if (_categorie.isNotEmpty) {
+          categoriaFinale = _categorie.first.trim();
+        } else {
+          categoriaFinale = 'Altro';
+          await CategoryService.instance.addCategory(categoriaFinale);
+        }
+      }
+
+      if (!mounted) return;
+      final importo = parseAttivitaImporto(_importoCtrl.text);
+      final notePulite = _noteCtrl.text.trim();
+      final isRicorrente = _periodicita != 'Una tantum';
+      final count = isRicorrente ? _calcolaNumeroOccorrenze() : 1;
+      final serieId = isRicorrente ? 'serie_${DateTime.now().millisecondsSinceEpoch}' : null;
+
+      final primaData = DateTime(
+        _dataScadenza.year,
+        _dataScadenza.month,
+        _dataScadenza.day,
+        _oraSveglia.hour,
+        _oraSveglia.minute,
+      );
+
+      final activities = <Scadenza>[];
+      final allegati = AllegatoAttivitaHelper.encodeAllegati(_allegatiPaths);
+      for (int i = 0; i < count; i++) {
+        final dt = aggiungiPeriodo(primaData, _periodicita, i);
+        final s = Scadenza(
+          titolo: _titoloCtrl.text.trim(),
+          categoria: categoriaFinale,
+          importo: importo,
+          isEntrata: _isEntrata,
+          periodicita: _periodicita,
+          dataScadenza: dt,
+          svegliaAnticipoAttiva: _svegliaAnticipoAttiva,
+          minutiAnticipoSveglia: _minutiAnticipoSveglia,
+          svegliaAttiva: _svegliaAttiva,
+          oraSveglia: formatAttivitaTime(_oraSveglia),
+          eseguita: false,
+          attiva: true,
+          serieId: serieId,
+          synced: false,
+          imagePath: _imagePath,
+          allegatoPath: allegati,
+          note: notePulite.isEmpty ? null : notePulite,
+        );
+        activities.add(s);
+      }
+      final ids = await DatabaseHelper.instance.insertScadenze(activities);
+      for (var i = 0; i < activities.length; i++) {
+        await AlarmService.instance.scheduleAlarmForScadenza(activities[i].copyWith(id: ids[i]));
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Errore durante il salvataggio: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingActivity = false);
+    }
+  }
+}

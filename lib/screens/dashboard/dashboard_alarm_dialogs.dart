@@ -1,0 +1,257 @@
+part of 'dashboard_screen.dart';
+
+mixin _DashboardAlarmDialogs on _DashboardStateBase {
+  @override
+  Future<void> _apriDialogImpostazioniAvvisi() async {
+    bool ripetiScaduteTmp = _ripetiSveglieScadute;
+    bool allertaMultiplaTmp = _allertaMultiplaAvvio;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text(
+            'Impostazioni sveglie e avvisi',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ripeti sveglie scadute'),
+                subtitle: const Text('Riavvisa ogni giorno all\'orario previsto per le attività scadute'),
+                value: ripetiScaduteTmp,
+                onChanged: (v) => setModalState(() => ripetiScaduteTmp = v),
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Allerta sveglie multiple all\'avvio'),
+                subtitle: const Text('Mostra un avviso se ci sono più sveglie allo stesso orario oggi'),
+                value: allertaMultiplaTmp,
+                onChanged: (v) => setModalState(() => allertaMultiplaTmp = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Annulla'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await AlarmService.instance.setRipetiSveglieScadute(ripetiScaduteTmp);
+                await AlarmService.instance.setAllertaMultiplaAvvio(allertaMultiplaTmp);
+                if (!mounted) return;
+                setState(() {
+                  _ripetiSveglieScadute = ripetiScaduteTmp;
+                  _allertaMultiplaAvvio = allertaMultiplaTmp;
+                });
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                await _loadData(checkStartupMultiAlarm: false);
+              },
+              child: const Text('Salva'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  void _mostraToastEDialogSveglieMultiple(List<GruppoSveglieOrario> gruppiMultipli) {
+    final primoGruppo = gruppiMultipli.first;
+    final titoli = primoGruppo.scadenze.map((s) => s.titolo).join(' • ');
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.white,
+          elevation: 8,
+          duration: const Duration(seconds: 6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: _rossoScadutaBordo, width: 1.5),
+          ),
+          content: Row(
+            children: [
+              const Icon(Icons.notifications_active, color: _rossoScadutaBordo, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${primoGruppo.count} sveglie per oggi alle ${primoGruppo.ora}',
+                      style: const TextStyle(
+                        color: _rossoScadutaBordo,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    Text(
+                      titoli,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.black87, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          action: SnackBarAction(
+            label: 'Dettagli',
+            textColor: _rossoScadutaBordo,
+            onPressed: () => _apriDialogDettaglioSveglieMultiple(gruppiMultipli),
+          ),
+        ),
+      );
+
+    _apriDialogDettaglioSveglieMultiple(gruppiMultipli);
+  }
+
+  @override
+  Future<void> _apriDialogDettaglioSveglieMultiple(List<GruppoSveglieOrario> gruppi) async {
+    final primo = gruppi.first;
+    final tuttiItems = gruppi.expand((g) => g.scadenze).toList();
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: const BoxDecoration(
+                color: _rosaScadutaSfondo,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.notifications_active, color: _rossoScadutaBordo, size: 32),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              gruppi.length == 1
+                  ? '${primo.count} sveglie per oggi alle ${primo.ora}'
+                  : '${tuttiItems.length} sveglie attive oggi',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: _rossoScadutaBordo,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Attività con sveglia programmata o scaduta da evadere:',
+                style: TextStyle(fontSize: 13, color: Colors.black87),
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 250),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: tuttiItems.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 8),
+                  itemBuilder: (_, idx) {
+                    final s = tuttiItems[idx];
+                    final scaduta = s.isScaduta;
+                    final ritardo = s.giorniRitardo;
+                    final sottotitolo = scaduta
+                        ? 'Scaduta da $ritardo ${ritardo == 1 ? 'giorno' : 'giorni'} • Sveglia ore ${s.oraSveglia}'
+                        : 'Scade oggi • Sveglia ore ${s.oraSveglia}';
+
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _modificaScadenza(s);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: scaduta ? _rosaScadutaSfondo : const Color(0xFFE3F2FD),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: scaduta ? _rossoScadutaBordo : _bluNonScaduta,
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              scaduta ? Icons.warning_amber_rounded : Icons.alarm,
+                              color: scaduta ? _rossoScadutaBordo : _bluNonScaduta,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    s.titolo,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      color: Colors.black87,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    sottotitolo,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: scaduta ? _rossoScadutaTesto : Colors.black87,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right, size: 18, color: Colors.black54),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Chiudi'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _bluNonScaduta),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              setState(() {
+                _filtroStato = FiltroStatoReminder.scadute;
+                _mostraEseguite = false;
+              });
+            },
+            child: const Text('Vai alle scadute'),
+          ),
+        ],
+      ),
+    );
+  }
+}

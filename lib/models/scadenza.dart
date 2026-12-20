@@ -75,9 +75,9 @@ class Scadenza {
   bool get isDeleted => !attiva;
   bool get richiedeReminderOggi => !eseguita && attiva && svegliaAttiva;
 
-
   Scadenza copyWith({
     int? id,
+    bool clearId = false,
     String? titolo,
     String? categoria,
     String? categoriaIconaPath,
@@ -109,7 +109,7 @@ class Scadenza {
     final nextEseguita = eseguita ?? (stato != null ? stato == 'completata' : null);
     final nextAttiva = attiva ?? (isDeleted != null ? !isDeleted : null);
     return Scadenza(
-      id: id ?? this.id,
+      id: clearId ? null : (id ?? this.id),
       titolo: titolo ?? this.titolo,
       categoria: categoria ?? this.categoria,
       categoriaIconaPath: clearCategoriaIcona

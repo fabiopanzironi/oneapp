@@ -1,0 +1,194 @@
+import '../../utils/in_flight.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../../models/fedelta_card.dart';
+import '../../models/scadenza.dart';
+
+part 'database_results.dart';
+part 'database_import.dart';
+part 'database_schema.dart';
+part 'database_activities.dart';
+part 'database_categories.dart';
+part 'database_cards.dart';
+
+class DatabaseHelper {
+  DatabaseHelper._();
+  static final DatabaseHelper instance = DatabaseHelper._();
+
+  static const String _dbName = 'ainapp_scadenze.db';
+  static const int _dbVersion = 7;
+
+  Database? _db;
+  final _opening = InFlight<Database>();
+
+  /// Notifier per forzare il refresh immediato delle liste attività dopo reset o importazione.
+  final ValueNotifier<int> dbChangeNotifier = ValueNotifier<int>(0);
+
+  void _notifyDbChanged() {
+    dbChangeNotifier.value = dbChangeNotifier.value + 1;
+  }
+
+  Future<Database> get database async {
+    if (_db != null && _db!.isOpen) return _db!;
+    return _opening.run(() async {
+      final db = await _initDb();
+      _db = db;
+      return db;
+    });
+  }
+
+  void _ensureFfiInitialized() {
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    }
+  }
+
+  Future<Database> _initDb() => _DatabaseSchema(this)._initDb();
+
+  Future<void> _addColumnIfMissing(Database db, String table, String column, String typeDef) =>
+      _DatabaseSchema(this)._addColumnIfMissing(db, table, column, typeDef);
+
+  Future<Map<String, String>> _getTableColumns(Database db, String tableName) =>
+      _DatabaseSchema(this)._getTableColumns(db, tableName);
+
+  Future<DbSchemaCheckResult> inspectExternalDatabase(String externalPath) =>
+      _DatabaseImport(this).inspectExternalDatabase(externalPath);
+
+  Future<DbImportResult> importFromExternalDatabase(
+    String externalPath, {
+    bool replaceExisting = true,
+  }) => _DatabaseImport(this).importFromExternalDatabase(
+    externalPath, replaceExisting: replaceExisting,
+  );
+
+  Future<void> resetDatabase() async {
+    await _opening.pending;
+    try {
+      if (_db != null && _db!.isOpen) {
+        await _db!.close();
+      }
+    } catch (_) {}
+    _db = null;
+
+    if (!kIsWeb) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      final dbFile = File(p.join(docsDir.path, _dbName));
+      for (final suffix in ['', '-wal', '-shm', '-journal']) {
+        final target = File('${dbFile.path}$suffix');
+        if (await target.exists()) {
+          await target.delete();
+        }
+      }
+
+      try {
+        final sqfliteDir = await getDatabasesPath();
+        final altFile = File(p.join(sqfliteDir, _dbName));
+        for (final suffix in ['', '-wal', '-shm', '-journal']) {
+          final target = File('${altFile.path}$suffix');
+          if (await target.exists()) {
+            await target.delete();
+          }
+        }
+      } catch (_) {}
+    }
+
+    _db = await _initDb();
+    _notifyDbChanged();
+  }
+
+  Future<List<Map<String, Object?>>> _ensureScadenzeColumns(Database db) async {
+    const requiredColumns = <String, String>{
+      'is_entrata': 'INTEGER NOT NULL DEFAULT 0',
+      'data_scadenza': 'TEXT',
+      'sveglia_anticipo_attiva': 'INTEGER NOT NULL DEFAULT 1',
+      'minuti_anticipo_sveglia': 'INTEGER NOT NULL DEFAULT 1440',
+      'sveglia_attiva': 'INTEGER NOT NULL DEFAULT 1',
+      'ora_sveglia': "TEXT NOT NULL DEFAULT '09:00'",
+      'serie_id': 'TEXT',
+      'image_path': 'TEXT',
+      'allegato_path': 'TEXT',
+      'note': 'TEXT',
+    };
+    final columns = await db.rawQuery('PRAGMA table_info(scadenze)');
+    final names = columns.map((row) => row['name']).toSet();
+    final missing = requiredColumns.entries.where((e) => !names.contains(e.key));
+    if (missing.isEmpty) return columns;
+    // Recheck missing columns before ALTER to remain compatible with concurrent callers.
+    for (final entry in missing) {
+      await _addColumnIfMissing(db, 'scadenze', entry.key, entry.value);
+    }
+    return db.rawQuery('PRAGMA table_info(scadenze)');
+  }
+
+  Future<int> insertScadenza(Scadenza s) => _DatabaseActivities(this).insertScadenza(s);
+  Future<List<int>> insertScadenze(List<Scadenza> items) => _DatabaseActivities(this).insertScadenze(items);
+  Future<Scadenza?> getScadenzaById(int id) => _DatabaseActivities(this).getScadenzaById(id);
+  Future<List<Scadenza>> getAllScadenze() => _DatabaseActivities(this).getAllScadenze();
+  Future<int> updateScadenza(Scadenza s) => _DatabaseActivities(this).updateScadenza(s);
+  Future<int> deleteScadenza(int id) => _DatabaseActivities(this).deleteScadenza(id);
+
+  Future<void> resetAndReinitDatabase({
+    required bool deleteActivities,
+    required bool deleteCategories,
+  }) async {
+    if (!deleteActivities && !deleteCategories) return;
+    await _opening.pending;
+
+    _ensureFfiInitialized();
+    final dbPath = kIsWeb
+        ? _dbName
+        : p.join((await getApplicationDocumentsDirectory()).path, _dbName);
+
+    if (_db != null) {
+      if (_db!.isOpen) {
+        await _db!.close();
+      }
+      _db = null;
+    }
+
+    if (deleteActivities && deleteCategories && !kIsWeb) {
+      for (final suffix in ['', '-wal', '-shm', '-journal']) {
+        final f = File('$dbPath$suffix');
+        if (await f.exists()) {
+          await f.delete();
+        }
+      }
+      _db = await _initDb();
+      _notifyDbChanged();
+      return;
+    }
+
+    final db = await database;
+    await db.transaction((txn) async {
+      if (deleteActivities) {
+        await txn.delete('scadenze');
+        await txn.execute("DELETE FROM sqlite_sequence WHERE name = 'scadenze'");
+      }
+      if (deleteCategories) {
+        await txn.delete('categorie');
+        await txn.execute("DELETE FROM sqlite_sequence WHERE name = 'categorie'");
+      }
+    });
+    _notifyDbChanged();
+  }
+
+  Future<int> countAttivitaByCategoria(String categoriaNome) =>
+      _DatabaseCategories(this).countAttivitaByCategoria(categoriaNome);
+  Future<List<String>> getCategorieDb() => _DatabaseCategories(this).getCategorieDb();
+  Future<void> insertCategoriaDb(String nome) => _DatabaseCategories(this).insertCategoriaDb(nome);
+  Future<bool> deleteCategoriaIfUnused(String nome) => _DatabaseCategories(this).deleteCategoriaIfUnused(nome);
+  Future<bool> renameCategoriaDb(String oldName, String newName) =>
+      _DatabaseCategories(this).renameCategoriaDb(oldName, newName);
+
+  Future<int> insertCard(FedeltaCard card) => _DatabaseCards(this).insertCard(card);
+  Future<List<FedeltaCard>> getAllCards() => _DatabaseCards(this).getAllCards();
+  Future<int> updateCard(FedeltaCard card) => _DatabaseCards(this).updateCard(card);
+  Future<void> updateCardsOrder(List<FedeltaCard> orderedCards) =>
+      _DatabaseCards(this).updateCardsOrder(orderedCards);
+  Future<int> deleteCard(int id) => _DatabaseCards(this).deleteCard(id);
+}

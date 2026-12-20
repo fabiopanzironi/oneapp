@@ -1,0 +1,5 @@
+Estrarre nella cartella flutter_app mantenendo i file esistenti, sostituendo solo quelli inclusi. Il nuovo logo dell’intestazione è separato dagli asset esistenti.
+Flutter: flutter pub get; flutter analyze; flutter test; flutter build apk --release.
+Ingranaggio: Test aggiornamento disponibile. 10 tocchi sulla scritta Ainapp della dashboard attivano Card, ulteriori 10 la nascondono.
+Per lo Store disattivare il test: flutter build appbundle --release --dart-define=AINAPP_ENABLE_UPDATE_TEST=false.
+Test non eseguiti: Flutter SDK non disponibile nel nostro ambiente.

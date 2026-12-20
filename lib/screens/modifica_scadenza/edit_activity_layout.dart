@@ -1,0 +1,182 @@
+part of 'modifica_scadenza_screen.dart';
+
+mixin _EditActivityLayout on _EditActivityStateBase {
+  @override
+  Widget build(BuildContext context) {
+
+    final catItems = <String>{
+      ..._categorie,
+      if (_categoria.trim().isNotEmpty) _categoria.trim(),
+    }.toList();
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: OneAppTopHeader(
+        actions: [
+          if (widget.scadenza.id != null)
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              tooltip: 'Azioni attività',
+              onSelected: (value) async {
+                if (value == 'eseguita') {
+                  await _toggleEseguitaERientra();
+                } else if (value == 'elimina') {
+                  await _elimina();
+                } else if (value == 'copia') {
+                  await _copiaAttivita();
+                }
+              },
+              itemBuilder: (ctx) => [
+                PopupMenuItem<String>(
+                  value: 'eseguita',
+                  child: Row(
+                    children: [
+                      Icon(
+                        _eseguita ? Icons.undo_rounded : Icons.check_circle_outline,
+                        color: const Color(0xFF2E7D32),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        _eseguita ? 'Segna da eseguire' : 'Eseguita',
+                        style: const TextStyle(color: Color(0xFF1B5E20)),
+                      ),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'copia',
+                  child: Row(
+                    children: [
+                      Icon(Icons.copy_rounded, color: Color(0xFF1565C0), size: 20),
+                      SizedBox(width: 10),
+                      Text('Copia'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'elimina',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, color: kAppDanger, size: 20),
+                      SizedBox(width: 10),
+                      Text('Elimina', style: TextStyle(color: kAppDanger)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            ...buildAttivitaBasicFields(
+              context: context,
+              imagePath: _imagePath,
+              onImageTap: _mostraOpzioniImmagine,
+              titleController: _titoloCtrl,
+              dueDate: _dataScadenza,
+              onDateChanged: (date) => setState(() => _dataScadenza = date),
+              catItems: catItems,
+              category: _categoria,
+              onAddCategory: _aggiungiCategoria,
+              onManageCategories: _gestisciCategorie,
+              onCategoryChanged: (v) async {
+                if (v == null) return;
+                final catIcon = await CategoryService.instance.getCategoryIcon(v);
+                if (!mounted) return;
+                setState(() {
+                  _categoria = v;
+                  if (!_iconaPersonalizzataUtente &&
+                      catIcon != null && catIcon.trim().isNotEmpty) {
+                    _imagePath = catIcon.trim();
+                  }
+                });
+              },
+            ),
+            AttivitaAlarmSection(
+              isOpen: _ripetizioneAperta,
+              onToggle: () => setState(() => _ripetizioneAperta = !_ripetizioneAperta),
+              periodicity: _periodicita,
+              onPeriodicityChanged: (v) => setState(() => _periodicita = v),
+              advanceEnabled: _svegliaAnticipoAttiva,
+              onAdvanceChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
+              advanceMinutes: _minutiAnticipoSveglia,
+              onAdvanceMinutesChanged: (v) => setState(() => _minutiAnticipoSveglia = v),
+              alarmEnabled: _svegliaAttiva,
+              onAlarmChanged: (v) => setState(() => _svegliaAttiva = v),
+              alarmTime: _oraSveglia,
+              onTimeChanged: (v) => setState(() => _oraSveglia = v),
+              extraOptions: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Segnata come eseguita'),
+                    activeThumbColor: kAppPrimary,
+                    value: _eseguita,
+                    onChanged: (v) => setState(() => _eseguita = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Scadenza attiva'),
+                    activeThumbColor: kAppPrimary,
+                    value: _attiva,
+                    onChanged: (v) => setState(() => _attiva = v),
+                  ),
+              ],
+            ),
+            AttivitaAttachmentsSection(
+              paths: _allegatiPaths,
+              isOpen: _allegatiAperti,
+              onToggle: () => setState(() => _allegatiAperti = !_allegatiAperti),
+              onChoose: (index) => _scegliAllegato(replaceIndex: index),
+              onRemove: (index) => setState(() => _allegatiPaths.removeAt(index)),
+              editing: true,
+              existsOnDisk: _allegatiEsistentiSuDisco,
+              onOpen: _apriOCondividiAllegato,
+            ),
+            ...buildAttivitaExtraFields(
+              amountOpen: _importoAperto,
+              onAmountToggle: () => setState(() => _importoAperto = !_importoAperto),
+              amountController: _importoCtrl,
+              amountLabel: 'Importo (€) - lascia vuoto se non noto',
+              isIncome: _isEntrata,
+              onIncomeChanged: (v) => setState(() => _isEntrata = v),
+              notesOpen: _noteAperte,
+              onNotesToggle: () => setState(() => _noteAperte = !_noteAperte),
+              notesController: _noteCtrl,
+            ),
+            const SizedBox(height: 12),
+            SafeArea(
+              top: false,
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1565C0),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
+                    ),
+                  ),
+                  onPressed: _salva,
+                  icon: const Icon(Icons.check_circle_outline),
+                  label: const Text(
+                    'Salva e chiudi',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,265 @@
+part of 'dashboard_screen.dart';
+
+mixin _DashboardLayout on _DashboardStateBase {
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final oggi = DateTime(now.year, now.month, now.day);
+
+    final aperteAttive = _scadenze.where((s) => !s.eseguita && s.attiva).toList();
+    final scaduteList = aperteAttive.where((s) => s.isScaduta).toList();
+    final eseguiteList = _scadenze.where((s) => s.eseguita).toList();
+
+    final inAllerta = aperteAttive.where((s) {
+      final d = DateTime(s.dataScadenza.year, s.dataScadenza.month, s.dataScadenza.day);
+      return d.difference(oggi).inDays <= 7;
+    }).length;
+
+    final gruppiSveglieOggi = AlarmService.instance.raggruppaSveglieAttiveOggiPerOrario(
+      _scadenze,
+      ripetiScadute: _ripetiSveglieScadute,
+    );
+    final gruppiMultipli = gruppiSveglieOggi.where((g) => g.count > 1).toList();
+
+    final filtrate = _scadenze.where((s) {
+      if (_filtroCategoria != 'Tutte' && s.categoria != _filtroCategoria) {
+        return false;
+      }
+      if (!_corrispondeRicerca(s)) {
+        return false;
+      }
+
+      if (s.eseguita) {
+        return _filtroStato == FiltroStatoReminder.eseguite || _mostraEseguite;
+      }
+
+      switch (_filtroStato) {
+        case FiltroStatoReminder.tutte:
+          return true;
+        case FiltroStatoReminder.attive:
+          return s.attiva && !s.isScaduta;
+        case FiltroStatoReminder.scadute:
+          return s.attiva && s.isScaduta;
+        case FiltroStatoReminder.eseguite:
+          return false;
+      }
+    }).toList()
+      ..sort((a, b) {
+        if (a.isScaduta != b.isScaduta) {
+          return a.isScaduta ? -1 : 1;
+        }
+        return a.dataScadenza.compareTo(b.dataScadenza);
+      });
+
+    final headerItems = <Widget>[
+            if (_ricercaAperta) ...[
+              _buildCampoRicercaTop(),
+              const SizedBox(height: 12),
+            ],
+            if (gruppiMultipli.isNotEmpty) ...[
+              _buildMultiAlarmDashboardBanner(gruppiMultipli),
+              const SizedBox(height: 12),
+            ],
+            _summaryCard(
+              'In allerta (entro 7 giorni)',
+              '$inAllerta',
+              const Color(0xFFE3F2FD),
+              kAppPrimary,
+              scaduteCount: scaduteList.length,
+              extraInfo: _loading
+                  ? 'Caricamento...'
+                  : 'Categorie: ${_categorie.length} • Attive: ${aperteAttive.length} • Eseguite nascoste: ${eseguiteList.length}',
+            ),
+            const SizedBox(height: 12),
+            _buildStatoFilterBar(
+              scaduteCount: scaduteList.length,
+              eseguiteCount: eseguiteList.length,
+            ),
+            const SizedBox(height: 14),
+    ];
+    final emptyState = filtrate.isEmpty ?
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  children: [
+                    const Icon(Icons.inbox_outlined, size: 48, color: kAppPrimary),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Nessuna attività visibile con i filtri attuali',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: kAppPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _ricercaAperta && _testoRicerca.trim().isNotEmpty
+                          ? 'Nessun risultato per "${_testoRicerca.trim()}" tra descrizione e note.'
+                          : (eseguiteList.isNotEmpty && !_mostraEseguite
+                              ? 'Le attività eseguite (${eseguiteList.length}) sono nascoste di default. Usa il filtro "Eseguite" per vederle.'
+                              : 'Tocca "Nuova Scadenza" in basso per inserire un promemoria.'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                  ],
+                ),
+              ) : null;
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: OneAppTopHeader(
+        enableCardToggle: true,
+        actions: [
+          IconButton(
+            icon: Icon(_ricercaAperta ? Icons.search_off : Icons.search),
+            tooltip: 'Cerca attività',
+            onPressed: _ricercaAperta ? _chiudiRicerca : _attivaRicerca,
+          ),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: Icon(
+                  scaduteList.isNotEmpty
+                      ? Icons.notifications_active
+                      : Icons.notifications_outlined,
+                ),
+                tooltip: 'Alert e sveglie attive',
+                onPressed: () {
+                  if (gruppiSveglieOggi.isNotEmpty) {
+                    _apriDialogDettaglioSveglieMultiple(gruppiSveglieOggi);
+                  } else {
+                    setState(() {
+                      _filtroStato = FiltroStatoReminder.scadute;
+                      _mostraEseguite = false;
+                    });
+                  }
+                },
+              ),
+              if (scaduteList.isNotEmpty)
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: _rossoScadutaBordo,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '${scaduteList.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Impostazioni',
+            onSelected: (value) async {
+              if (value == 'database') {
+                widget.onOpenSync();
+              } else if (value == 'impostazioni_avvisi') {
+                await _apriDialogImpostazioniAvvisi();
+              } else if (value == 'account') {
+                final updated = await showAccountSettingsDialog(context);
+                if (!mounted || !context.mounted) return;
+                if (updated) {
+                  setState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Account aggiornato.')),
+                  );
+                }
+              } else if (value == 'registrazione') {
+                widget.onOpenRegistration();
+              }
+            },
+            itemBuilder: (_) {
+              final registrato = RegistrationService.instance.isRegistered;
+              return [
+                const PopupMenuItem<String>(
+                  value: 'database',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.storage, color: kAppPrimary),
+                    title: Text('Database'),
+                  ),
+                ),
+                const PopupMenuItem<String>(
+                  value: 'impostazioni_avvisi',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.alarm, color: kAppPrimary),
+                    title: Text('Impostazioni sveglie'),
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: 'account',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.manage_accounts,
+                      color: kAppPrimary,
+                    ),
+                    title: Text(
+                      registrato
+                          ? 'Account (attivo)'
+                          : 'Account / Registrati',
+                    ),
+                  ),
+                ),
+              ];
+            },
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => _loadData(checkStartupMultiAlarm: false),
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: headerItems.length + (filtrate.isEmpty ? 1 : filtrate.length) + 1,
+          itemBuilder: (context, index) {
+            if (index < headerItems.length) return headerItems[index];
+            final activityIndex = index - headerItems.length;
+            if (filtrate.isEmpty && activityIndex == 0) return emptyState!;
+            if (activityIndex < filtrate.length) return _scadenzaTile(filtrate[activityIndex]);
+            return const SizedBox(height: 80);
+          },
+        ),
+      ),
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewPadding.bottom + 8),
+        child: FloatingActionButton.extended(
+          onPressed: () async {
+            final created = await Navigator.of(context).push<bool>(
+              MaterialPageRoute(builder: (_) => const NuovaScadenzaScreen()),
+            );
+            if (created == true) {
+              await _loadData();
+            }
+          },
+          icon: const Icon(Icons.add),
+          label: const Text(
+            'Nuova Scadenza',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+      ),
+    );
+  }
+}

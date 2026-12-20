@@ -1,0 +1,155 @@
+part of 'modifica_scadenza_screen.dart';
+
+mixin _EditActivityPersistence on _EditActivityStateBase {
+  @override
+  Scadenza _costruisciScadenzaAggiornata() {
+    final importo = parseAttivitaImporto(_importoCtrl.text);
+    final notePulite = _noteCtrl.text.trim();
+    final dataConOra = DateTime(
+      _dataScadenza.year,
+      _dataScadenza.month,
+      _dataScadenza.day,
+      _oraSveglia.hour,
+      _oraSveglia.minute,
+    );
+
+    return widget.scadenza.copyWith(
+      titolo: _titoloCtrl.text.trim().isEmpty
+          ? widget.scadenza.titolo
+          : _titoloCtrl.text.trim(),
+      categoria: _categoria.trim().isEmpty
+          ? widget.scadenza.categoria
+          : _categoria.trim(),
+      importo: importo,
+      clearImporto: importo == null,
+      isEntrata: _isEntrata,
+      periodicita: _periodicita,
+      dataScadenza: dataConOra,
+      svegliaAnticipoAttiva: _svegliaAnticipoAttiva,
+      minutiAnticipoSveglia: _minutiAnticipoSveglia,
+      svegliaAttiva: _svegliaAttiva,
+      oraSveglia: formatAttivitaTime(_oraSveglia),
+      eseguita: _eseguita,
+      attiva: _attiva,
+      synced: false,
+      imagePath: _imagePath,
+      clearImage: _imagePath == null,
+      allegatoPath: AllegatoAttivitaHelper.encodeAllegati(_allegatiPaths),
+      clearAllegato: _allegatiPaths.isEmpty,
+      note: notePulite.isEmpty ? null : notePulite,
+      clearNote: notePulite.isEmpty,
+    );
+  }
+
+  @override
+  Future<void> _salvaERientra(Scadenza aggiornata) async {
+    if (_savingActivity) return;
+    _savingActivity = true;
+    try {
+      final db = DatabaseHelper.instance;
+      final precedente = aggiornata.id == null
+          ? null : await db.getScadenzaById(aggiornata.id!);
+      final aggiornate = await db.updateScadenza(aggiornata);
+      await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
+      if (!mounted) return;
+      if (aggiornate > 0 && precedente != null &&
+          !precedente.eseguita && aggiornata.eseguita) {
+        try {
+          final completate = (await db.getAllScadenze())
+              .where((s) => s.eseguita).length;
+          if (!mounted) return;
+          final mostra = await RegistrationService.instance
+              .claimRegistrationInvitation(completate);
+          if (!mounted) return;
+          if (mostra) {
+            final registrato = await showRegistrationUnlockDialog(
+              context, milestone: true,
+            );
+            if (!mounted) return;
+            if (registrato) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Registrazione completata. Account Ainapp attivo!')),
+              );
+            }
+          }
+        } catch (e) {
+          debugPrint('Errore invito registrazione: $e');
+        }
+      }
+      if (mounted) Navigator.of(context).pop(true);
+    } finally {
+      _savingActivity = false;
+    }
+  }
+
+  @override
+  Future<void> _toggleEseguitaERientra() async {
+    if (_savingActivity) return;
+    final nuovoStato = !_eseguita;
+    setState(() => _eseguita = nuovoStato);
+    await _salvaERientra(_costruisciScadenzaAggiornata().copyWith(
+      eseguita: nuovoStato, synced: false,
+    ));
+  }
+
+  @override
+  Future<void> _salva() async {
+    if (_savingActivity || !_formKey.currentState!.validate()) return;
+    if (_categoria.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Seleziona o crea una categoria.')),
+      );
+      return;
+    }
+    await _salvaERientra(_costruisciScadenzaAggiornata());
+  }
+
+  @override
+  Future<void> _copiaAttivita() async {
+    final origine = _costruisciScadenzaAggiornata().copyWith(
+      allegatoPath: null,
+      clearAllegato: true,
+    );
+    final copiada = await AttivitaActionsHelper.duplicaAttivitaConConferma(
+      context,
+      origine,
+    );
+    if (copiada != null && mounted) {
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  @override
+  Future<void> _elimina() async {
+    if (widget.scadenza.id == null) return;
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Conferma eliminazione'),
+        content: Text(
+          "Vuoi davvero eliminare l'attività \"${widget.scadenza.titolo}\"?",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Annulla'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kAppDanger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Elimina'),
+          ),
+        ],
+      ),
+    );
+    if (conferma != true) return;
+
+    await DatabaseHelper.instance.deleteScadenza(widget.scadenza.id!);
+    await AlarmService.instance.cancelAlarmForScadenza(widget.scadenza.id!);
+    if (!mounted) return;
+    Navigator.of(context).pop(true);
+  }
+}

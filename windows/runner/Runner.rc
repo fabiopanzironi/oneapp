@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.oneapp" "\0"
-            VALUE "FileDescription", "one_app" "\0"
+            VALUE "FileDescription", "Ainapp" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "one_app" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.oneapp. All rights reserved." "\0"
             VALUE "OriginalFilename", "one_app.exe" "\0"
-            VALUE "ProductName", "one_app" "\0"
+            VALUE "ProductName", "Ainapp" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

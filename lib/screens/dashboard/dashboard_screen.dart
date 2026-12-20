@@ -1,0 +1,242 @@
+import '../../services/assets/asset_image_catalog.dart';
+import '../../widgets/attivita/stato_filter_bar.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import '../../app/app_colors.dart';
+import '../../models/scadenza.dart';
+import '../../services/notifications/alarm_service.dart';
+import '../../services/categories/category_service.dart';
+import '../../services/database/database_helper.dart';
+import '../../services/registration/registration_service.dart';
+import '../../widgets/account/account_settings_dialog.dart';
+import '../../widgets/common/oneapp_top_header.dart';
+import '../modifica_scadenza/modifica_scadenza_screen.dart';
+import '../nuova_scadenza/nuova_scadenza_screen.dart';
+
+part 'dashboard_alarm_dialogs.dart';
+part 'dashboard_layout.dart';
+part 'dashboard_controls.dart';
+part 'dashboard_activity_tile.dart';
+
+class DashboardScreen extends StatefulWidget {
+  final VoidCallback onOpenSync;
+  final VoidCallback onOpenRegistration;
+  final ValueNotifier<int>? refreshNotifier;
+  const DashboardScreen({
+    super.key,
+    required this.onOpenSync,
+    required this.onOpenRegistration,
+    this.refreshNotifier,
+  });
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+const Color _rossoScadutaBordo = Color(0xFFC62828);
+
+const Color _rossoScadutaTesto = Color(0xFF990A2C);
+
+const Color _rosaScadutaSfondo = Color(0xFFFFEBEE);
+
+const Color _bluNonScaduta = Color(0xFF1565C0);
+
+abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBindingObserver {
+
+  final TextEditingController _ricercaCtrl = TextEditingController();
+  bool _ricercaAperta = false;
+  String _testoRicerca = '';
+
+  List<Scadenza> _scadenze = [];
+  List<String> _categorie = [];
+  Map<String, String> _categoryIcons = {};
+  String _filtroCategoria = 'Tutte';
+
+  FiltroStatoReminder _filtroStato = FiltroStatoReminder.tutte;
+  bool _mostraEseguite = false;
+  bool _ripetiSveglieScadute = true;
+  bool _allertaMultiplaAvvio = true;
+  bool _popupAvvioGiaMostrato = false;
+
+  bool _loading = false;
+
+  void _onExternalRefresh() {
+    if (!mounted) return;
+    _loadData(checkStartupMultiAlarm: false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.refreshNotifier?.addListener(_onExternalRefresh);
+    _ricercaCtrl.addListener(() {
+      if (!mounted) return;
+      setState(() => _testoRicerca = _ricercaCtrl.text);
+    });
+    _loadData(checkStartupMultiAlarm: true);
+  }
+
+  @override
+  void dispose() {
+    _ricercaCtrl.dispose();
+    widget.refreshNotifier?.removeListener(_onExternalRefresh);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _popupAvvioGiaMostrato = false;
+      _loadData(checkStartupMultiAlarm: true);
+    }
+  }
+
+  bool _isScaduta(Scadenza s) => s.isScaduta;
+
+  Color _coloreIconaScadenza(Scadenza s) {
+    if (_isScaduta(s)) {
+      return s.eseguita ? Colors.grey : _rossoScadutaTesto;
+    }
+    return s.attiva ? _bluNonScaduta : Colors.grey.shade400;
+  }
+
+  bool _isAssetPath(String path) => AssetImageCatalog.isAssetPath(path);
+  String _normalizePath(String path) => AssetImageCatalog.normalizePath(path);
+
+  bool _corrispondeRicerca(Scadenza s) {
+    if (!_ricercaAperta) return true;
+    final query = _testoRicerca.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    final descrizione = s.titolo.toLowerCase();
+    final note = (s.note ?? '').toLowerCase();
+    return descrizione.contains(query) || note.contains(query);
+  }
+
+  void _attivaRicerca() {
+    setState(() => _ricercaAperta = true);
+  }
+
+  void _chiudiRicerca() {
+    _ricercaCtrl.clear();
+    setState(() {
+      _ricercaAperta = false;
+      _testoRicerca = '';
+    });
+  }
+
+  Future<void> _loadData({bool checkStartupMultiAlarm = false}) async {
+    setState(() => _loading = true);
+    try {
+      final categoryService = CategoryService.instance;
+      final categoriesFuture = categoryService.getCategories();
+      final results = await Future.wait([
+        DatabaseHelper.instance
+            .getAllScadenze()
+            .timeout(const Duration(seconds: 4), onTimeout: () => <Scadenza>[]),
+        categoriesFuture.timeout(const Duration(seconds: 4), onTimeout: () => <String>[]),
+        AlarmService.instance.getRipetiSveglieScadute(),
+        AlarmService.instance.getAllertaMultiplaAvvio(),
+        categoriesFuture.then((cats) => categoryService.getAllCategoryIcons(categories: cats)),
+      ]);
+      if (!mounted) return;
+      final scadenze = results[0] as List<Scadenza>;
+      final cats = results[1] as List<String>;
+      final ripetiScadute = results[2] as bool;
+      final allertaMultipla = results[3] as bool;
+      final catIcons = results[4] as Map<String, String>;
+
+      setState(() {
+        _scadenze = scadenze;
+        _categorie = cats;
+        _categoryIcons = catIcons;
+        _ripetiSveglieScadute = ripetiScadute;
+        _allertaMultiplaAvvio = allertaMultipla;
+        if (_filtroCategoria != 'Tutte' && !_categorie.contains(_filtroCategoria)) {
+          _filtroCategoria = 'Tutte';
+        }
+        _loading = false;
+      });
+
+      await AlarmService.instance.syncAllAlarmsFromDb();
+
+      if (checkStartupMultiAlarm && allertaMultipla && !_popupAvvioGiaMostrato && mounted) {
+        final gruppiMultipli = AlarmService.instance
+            .raggruppaSveglieAttiveOggiPerOrario(scadenze, ripetiScadute: ripetiScadute)
+            .where((g) => g.count > 1)
+            .toList();
+
+        if (gruppiMultipli.isNotEmpty) {
+          _popupAvvioGiaMostrato = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _mostraToastEDialogSveglieMultiple(gruppiMultipli);
+          });
+        }
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _scadenze = [];
+        _categorie = [];
+        _filtroCategoria = 'Tutte';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _modificaScadenza(Scadenza s) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ModificaScadenzaScreen(scadenza: s)),
+    );
+    if (updated == true) {
+      await _loadData();
+    }
+  }
+
+  String _testoImportoChiaro(Scadenza s) {
+    if (s.importo == null) return '';
+    final raw = s.importoFormattato.trim();
+    if (raw.isEmpty || raw.toLowerCase().contains('da definire')) {
+      return '';
+    }
+    return raw;
+  }
+
+  Future<void> _apriDialogImpostazioniAvvisi();
+
+  void _mostraToastEDialogSveglieMultiple(List<GruppoSveglieOrario> gruppiMultipli);
+
+  Future<void> _apriDialogDettaglioSveglieMultiple(List<GruppoSveglieOrario> gruppi);
+
+  Widget _buildCampoRicercaTop();
+
+  Widget _buildMultiAlarmDashboardBanner(List<GruppoSveglieOrario> gruppiMultipli);
+
+  Widget _buildStatoFilterBar({
+    required int scaduteCount,
+    required int eseguiteCount,
+  });
+
+  Widget _summaryCard(
+    String title,
+    String value,
+    Color bg,
+    Color accent, {
+    int scaduteCount = 0,
+    String? extraInfo,
+  });
+
+  Widget _leadingScadenza(Scadenza s);
+
+  Widget _scadenzaTile(Scadenza s);
+}
+
+class _DashboardScreenState extends _DashboardStateBase
+    with _DashboardAlarmDialogs,
+        _DashboardLayout,
+        _DashboardControls,
+        _DashboardActivityTile {}

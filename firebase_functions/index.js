@@ -54,7 +54,7 @@ const sender = () => nodemailer.createTransport({
   socketTimeout: 20000,
 });
 
-const sendMail = async (recipient, subject, text, meta = {}) => {
+const sendMail = async (recipient, subject, text, meta = {}, rich = {}) => {
   const transport = sender();
   const result = await transport.sendMail({
     from: { name: "Ainapp", address: SMTP_FROM },
@@ -66,6 +66,7 @@ const sendMail = async (recipient, subject, text, meta = {}) => {
     },
     subject,
     text,
+    ...(rich.html ? { html: rich.html, attachments: rich.attachments } : {}),
   });
 
   console.info(JSON.stringify({
@@ -136,6 +137,16 @@ exports.sendRegistrationCodeEmail = onCall({
     }
   });
   try {
+    let rich = {};
+    if (readEnv("AINAPP_EMAIL_MINIMAL", "true").toLowerCase() !== "false") {
+      try {
+        const { buildMinimalEmail } = require("./emails/minimal_email");
+        rich = buildMinimalEmail(nome, code);
+      } catch (_) {
+        // The original OTP email remains usable even if the optional template fails.
+        console.warn(JSON.stringify({ event: "otp_email_template_fallback", challengeId }));
+      }
+    }
     await sendMail(
       email,
       "Ainapp – Codice di verifica registrazione",
@@ -149,7 +160,8 @@ exports.sendRegistrationCodeEmail = onCall({
       {
         flow: "registration_otp",
         challengeId,
-      }
+      },
+      rich
     );
   } catch (error) {
     await db.runTransaction(async tx => {
