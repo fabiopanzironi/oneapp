@@ -1,0 +1,39 @@
+AINAPP 1.0.4 (build 5) - Correzione del canale di notifica
+=======================================================
+I log del Samsung hanno confermato l'invio delle notifiche all'orario
+esatto e la presenza nelle notifiche Android. Nel log del vibratore
+non risultano vibrazioni Ainapp di tipo notifica all'orario del test.
+La causa precisa dell'assenza di vibrazione non e' ancora provata.
+
+Questa versione conserva lo scheduler della 1.0.3, il calcolo
+dell'anticipo, la suoneria e la schermata della sveglia.
+Il nuovo canale ordinario v4 imposta IMPORTANCE_HIGH,
+USAGE_NOTIFICATION, vibrazione attiva e nessuna suoneria.
+Il vecchio canale e' conservato. Eventuali blocchi e vibrazione
+disabilitata nel canale precedente sono rispettati.
+
+INSTALLAZIONE
+- Se si parte dalla 1.0.3, copiare nel progetto lib,
+  ainapp_android_alerts e pubspec.yaml da questo ZIP
+  (oppure estrarre tutto in nuova cartella e conservare la firma).
+- Mantenere android/key.properties e la stessa chiave di firma.
+- flutter pub get
+- flutter run --release
+
+TEST
+Aprire Ainapp > Impostazioni sveglie e avvisi >
+Prova notifica e vibrazione. Deve apparire il banner di Android,
+con vibrazione ma senza suoneria. Il test non crea attivita'.
+Poi ripetere una prova di anticipo a schermo bloccato.
+Se non vibra, verificare Non disturbare, intensita' vibrazione
+notifiche e opzioni popup del nuovo canale nelle impostazioni Samsung.
+Nessuna vibrazione forzata e nessun aggiramento delle preferenze
+di sistema. Il banner e la vibrazione dipendono anche dal dispositivo.
+
+DIAGNOSTICA
+adb logcat -d -s AinappReminders AinappAlerts
+adb shell dumpsys notification
+adb shell dumpsys vibrator_manager
+Il nuovo canale e' ainapp_scadenze_v4.
+Non e' stato possibile compilare o collaudare su Android in questa
+sessione; ZIP e modifiche verificati staticamente.

@@ -61,6 +61,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
   bool _popupAvvioGiaMostrato = false;
 
   bool _loading = false;
+  Map<String, bool> _androidAlertStatus = {};
 
   void _onExternalRefresh() {
     if (!mounted) return;
@@ -162,6 +163,17 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
       });
 
       await AlarmService.instance.syncAllAlarmsFromDb();
+      final androidStatus = await AlarmService.instance.androidStatus();
+      if (!mounted) return;
+      setState(() => _androidAlertStatus = androidStatus);
+      final ringing = (await AlarmService.instance.pendingAndroidAlarms()).isNotEmpty;
+      if (ringing || (AlarmService.instance.isAndroid &&
+          (androidStatus['notifications'] != true ||
+           androidStatus['exact'] != true ||
+           androidStatus['fullscreen'] != true ||
+           androidStatus['ordinaryChannel'] == false ||
+           androidStatus['ordinaryVibration'] == false ||
+           androidStatus['alarmChannel'] == false))) return;
 
       if (checkStartupMultiAlarm && allertaMultipla && !_popupAvvioGiaMostrato && mounted) {
         final gruppiMultipli = AlarmService.instance

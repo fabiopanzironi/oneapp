@@ -225,6 +225,7 @@ mixin _BackupImport on _DatabaseScreenStateBase {
         insertedCount += await _salvaRecordNelDb(mapItem);
       }
 
+      await AlarmService.instance.syncAllAlarmsFromDb();
       final dopo = await _aggiornaConteggi();
 
       if (!mounted) return;
@@ -236,6 +237,7 @@ mixin _BackupImport on _DatabaseScreenStateBase {
             : 'Nessun record valido importato.';
       });
     } catch (e) {
+      await AlarmService.instance.syncAllAlarmsFromDb();
       if (!mounted) return;
       setState(() {
         _importing = false;

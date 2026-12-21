@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keystorePropertiesFile = rootProject.file("key.properties")
+require(keystorePropertiesFile.isFile) {
+    "File android/key.properties mancante. Configurare la firma Ainapp."
+}
+
+val keystoreProperties = Properties().apply {
+    keystorePropertiesFile.inputStream().use { load(it) }
+}
+
+fun signingProperty(name: String): String =
+    keystoreProperties.getProperty(name)?.takeIf { it.isNotEmpty() }
+        ?: error("Proprieta di firma mancante: $name")
 
 android {
     namespace = "com.oneapp.one_app"
@@ -17,15 +33,24 @@ android {
 
     defaultConfig {
         applicationId = "com.oneapp.one_app"
-        minSdk = flutter.minSdkVersion
+        minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            keyAlias = signingProperty("keyAlias")
+            keyPassword = signingProperty("keyPassword")
+            storeFile = file(signingProperty("storeFile"))
+            storePassword = signingProperty("storePassword")
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

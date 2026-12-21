@@ -68,15 +68,15 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
       builder: (context, setState) => AttivitaAccordion(
         icon: Icons.alarm,
-        title: 'Allarmi e frequenze',
+        title: 'Notifiche, sveglie e frequenze',
         isOpen: open,
         onToggle: () => setState(() => open = !open),
-        child: const Text('Promemoria anticipato'),
+        child: const Text('Notifica anticipata'),
       ),
     ))));
-    expect(find.text('Promemoria anticipato'), findsNothing);
-    await tester.tap(find.text('Allarmi e frequenze'));
+    expect(find.text('Notifica anticipata'), findsNothing);
+    await tester.tap(find.text('Notifiche, sveglie e frequenze'));
     await tester.pumpAndSettle();
-    expect(find.text('Promemoria anticipato'), findsOneWidget);
+    expect(find.text('Notifica anticipata'), findsOneWidget);
   });
 }

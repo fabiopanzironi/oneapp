@@ -46,6 +46,12 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
     if (_savingActivity) return;
     _savingActivity = true;
     try {
+      if (aggiornata.attiva && !aggiornata.eseguita) {
+        final canSave = await confirmAndroidAlertPermissions(
+          context, needsAlarm: aggiornata.svegliaAttiva,
+        );
+        if (!mounted || !canSave) return;
+      }
       final db = DatabaseHelper.instance;
       final precedente = aggiornata.id == null
           ? null : await db.getScadenzaById(aggiornata.id!);
@@ -86,7 +92,6 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   Future<void> _toggleEseguitaERientra() async {
     if (_savingActivity) return;
     final nuovoStato = !_eseguita;
-    setState(() => _eseguita = nuovoStato);
     await _salvaERientra(_costruisciScadenzaAggiornata().copyWith(
       eseguita: nuovoStato, synced: false,
     ));

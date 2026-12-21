@@ -97,6 +97,7 @@ mixin _BackupReset on _DatabaseScreenStateBase {
       if (deleteCategories) {
         await CategoryService.instance.resetAllCategoriesStorage();
       }
+      await AlarmService.instance.syncAllAlarmsFromDb();
       final dopo = await _aggiornaConteggi();
       if (!mounted) return;
       setState(() {

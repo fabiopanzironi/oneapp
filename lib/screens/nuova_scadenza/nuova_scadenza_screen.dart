@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../../app/app_colors.dart';
 import '../../models/scadenza.dart';
 import '../../services/notifications/alarm_service.dart';
+import '../../widgets/notifications/android_permissions_dialog.dart';
 import '../../services/attachments/allegato_attivita_helper.dart';
 import '../../services/categories/category_service.dart';
 import '../../services/database/database_helper.dart';

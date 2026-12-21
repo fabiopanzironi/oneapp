@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/scadenza.dart';
 import '../database/database_helper.dart';
+import '../notifications/alarm_service.dart';
 
 class AttivitaActionsHelper {
   AttivitaActionsHelper._();
@@ -78,6 +79,7 @@ class AttivitaActionsHelper {
 
     final insertedId = await DatabaseHelper.instance.insertScadenza(copia);
     final salvata = copia.copyWith(id: insertedId);
+    await AlarmService.instance.scheduleAlarmForScadenza(salvata);
 
     if (onDuplicated != null) {
       onDuplicated();

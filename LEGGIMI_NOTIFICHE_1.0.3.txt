@@ -1,0 +1,76 @@
+AINAPP 1.0.3 (build 4) - Progetto sorgente completo
+=================================================
+
+BASE: AinApp-versione-stabile.zip fornito dall'utente.
+Modifiche circoscritte alla gestione delle notifiche ordinarie,
+dei promemoria anticipati e alla verifica dei permessi Android.
+La schermata chiara, il logo e il servizio audio della sveglia
+già collaudati sono invariati.
+
+INSTALLAZIONE SU WINDOWS
+1. Chiudi Android Studio / IDE se aperto. Conserva la cartella
+   C:\Applications\OneApp\flutter_app come backup.
+2. Estrai questo ZIP in una NUOVA cartella flutter_app, oppure
+   rinomina la precedente in flutter_app_backup prima di estrarre.
+   pubspec.yaml, lib, android, assets, ainapp_android_alerts
+   devono essere direttamente nella cartella del progetto.
+3. Copia android\key.properties DAL VECCHIO PROGETTO al nuovo.
+   Mantieni la stessa chiave di firma (.jks/.keystore).
+   Se il percorso storeFile e' relativo, assicurati che punti
+   alla chiave originale; non generare una nuova chiave.
+   Per sicurezza i file di firma, local.properties, cache e
+   build precedenti non sono inclusi nello ZIP.
+4. Apri PowerShell nella nuova cartella del progetto e lancia:
+
+   flutter clean
+   flutter pub get
+   flutter analyze
+   flutter test
+   flutter build apk --release
+
+   APK: build\app\outputs\flutter-apk\app-release.apk
+   Installalo come aggiornamento, NON disinstallare la versione
+   precedente se desideri conservare i dati. Stesso applicationId
+   e stessa firma necessari. Esegui un backup dati prima.
+
+COLLAUDO SU SAMSUNG / ANDROID
+- Apri Ainapp dopo l'aggiornamento. Verifica nelle impostazioni
+  avvisi: Notifiche, Sveglie e allarmi esatti, Schermo intero.
+- Apri il canale Notifiche di scadenza: avvisi abilitati,
+  vibrazione attiva, suono assente; consenti schermata di blocco.
+  Su Samsung puo' essere necessario abilitare la gestione delle
+  categorie di notifica nelle impostazioni avanzate.
+- Se le notifiche sono ritardate: Impostazioni > Applicazioni >
+  Ainapp > Batteria > Senza restrizioni (se disponibile).
+  Verifica anche che Ainapp non sia tra le app in sospensione
+  profonda, che la vibrazione non sia disattivata a livello di
+  sistema e che Non disturbare non sopprima gli avvisi.
+- Test 1: crea un'attivita' tra 3-5 minuti, spegni la sveglia,
+  blocca lo schermo. Attendi vibrazione e notifica nella barra.
+- Test 2: crea un'attivita' per domani a un orario che cade fra
+  almeno 15 minuti rispetto all'ora attuale di oggi; attiva
+  promemoria 1 giorno prima. Blocca lo schermo. Attendi avviso.
+- Test 3: crea una sveglia per oggi tra 3-5 minuti.
+  Blocca il telefono: verifica suoneria, schermata chiara e popup.
+  Esegui separatamente i test ordinari (almeno 15 minuti tra loro).
+
+Le notifiche locali sono programmate senza rete e senza app aperta.
+Android puo' comunque ritardarle durante Doze o se il produttore
+limita l'esecuzione in background. Non possono arrivare mentre il
+telefono e' fisicamente spento o l'app arrestata forzatamente.
+Il nuovo scheduler recupera gli avvisi gia' programmati entro
+24 ore, se ancora pertinenti, al successivo risveglio utile.
+I promemoria gia' segnati come consegnati prima dell'aggiornamento
+non vengono nuovamente notificati. Testare con nuove attivita'.
+
+DIAGNOSTICA (se ritardo)
+Con smartphone collegato via USB e debug USB attivo:
+adb logcat -d -s AinappReminders AinappAlerts
+Le righe "Next exact ordinary wake-up at" e "Posted id ... delayMs"
+permettono di distinguere programmazione e consegna della notifica.
+
+VERIFICHE
+Controllo statico del progetto, dei manifest e del contenuto ZIP.
+Aggiunti test Dart su promemoria anticipato e permessi.
+Non e' stato possibile compilare o eseguire i test in questa
+sessione: Flutter SDK / Android SDK / JDK non disponibili.

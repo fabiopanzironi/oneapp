@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../app/app_colors.dart';
 import '../../services/categories/category_service.dart';
+import '../../services/notifications/alarm_service.dart';
 import '../../services/registration/registration_service.dart';
 import '../../services/updates/update_prompt_service.dart';
 import '../../widgets/account/registration_unlock_dialog.dart';
@@ -31,15 +32,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     UnofficialFeaturesService.instance.enabledNotifier.addListener(_onUnofficialChanged);
     _initUnofficialSetting();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) UpdatePromptService.instance.checkAndShowIfAvailable(context);
+      if (mounted) _checkUpdateUnlessAlarm();
     });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      UpdatePromptService.instance.checkAndShowIfAvailable(context);
+      _checkUpdateUnlessAlarm();
     }
+  }
+
+  Future<void> _checkUpdateUnlessAlarm() async {
+    if ((await AlarmService.instance.pendingAndroidAlarms()).isNotEmpty || !mounted) return;
+    await UpdatePromptService.instance.checkAndShowIfAvailable(context);
   }
 
   Future<void> _initUnofficialSetting() async {

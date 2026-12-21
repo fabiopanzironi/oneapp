@@ -1,0 +1,85 @@
+AINAPP 1.0.1 — PROGETTO COMPLETO RIPRISTINATO
+===========================================
+
+CAUSA VERIFICATA DEGLI ERRORI
+Nel progetto ricevuto, pubspec.yaml della root era identico a quello
+del plugin ainapp_android_alerts. Il file package_config.json generato
+conteneva soltanto 8 pacchetti, senza il package ainapp: da qui le 354
+segnalazioni di analisi. Inoltre, android/build.gradle e android/src
+erano duplicati del plugin, copiati nella root Android per errore.
+
+CORREZIONI
+- Ripristinato il pubspec principale con name: ainapp, tutte le dipendenze
+  originarie e la dipendenza locale ainapp_android_alerts.
+- Eliminato il lockfile errato e i file .dart_tool prodotti dal vecchio
+  pubspec; saranno rigenerati correttamente da flutter pub get.
+- Eliminata la copia duplicata del plugin nella root android/.
+- Allineato il plugin a compileSdk 36, Java 17 e AGP 9.1.0, già usati
+  dal progetto. Conservata la configurazione originale di firma e il
+  package Android com.oneapp.one_app.
+- Rimossa la dichiarazione USE_EXACT_ALARM duplicata, mantenendo
+  SCHEDULE_EXACT_ALARM con autorizzazione esplicita dell'utente.
+- Mantenute le funzioni distinte notifica (vibrazione) e sveglia
+  (audio Android, popup, ripetizioni), e allineato un test alle etichette.
+- Versione impostata a 1.0.1+2, rispetto alla 1.0.0+1 originaria.
+  Se su Google Play hai già caricato il codice 2 o maggiore, aumenta
+  il numero dopo il + prima della build.
+
+INSTALLAZIONE IMPORTANTE: NON SOVRASCRIVERE LE VECCHIE CARTELLE
+1. Chiudere Android Studio. Conservare il progetto attuale come backup.
+   Estrarre COMPLETAMENTE questo ZIP in una NUOVA cartella vuota:
+   C:\Applications\OneApp\flutter_app_corretto
+   Verificare che pubspec.yaml sia direttamente in tale cartella.
+   Non estrarre sopra la cartella vecchia: i duplicati rimarrebbero.
+
+2. Ripristinare SOLO la propria configurazione di firma privata:
+   copiare android/key.properties dal progetto originale nella nuova
+   cartella android/. Usare il medesimo keystore già registrato su
+   Google Play. Se il percorso è relativo, assicurarsi che punti allo
+   stesso file. NON rigenerare una nuova chiave se si vuole aggiornare
+   l'app esistente. Non copiare altri file Android vecchi.
+   I file con password e le chiavi private non sono inclusi nello ZIP.
+   Anche firebase_functions/.env.local non è incluso: se serve per
+   il backend, ripristinarlo dalla copia privata.
+
+3. Aprire PowerShell nella nuova directory:
+   cd C:\Applications\OneApp\flutter_app_corretto
+   flutter pub get
+   flutter analyze
+   flutter test
+   flutter build appbundle --release
+
+   Il comando pub get deve terminare con "Got dependencies!" e il
+   package_config.json deve contenere ainapp e ainapp_android_alerts.
+   Non continuare in presenza di errori. Non occorre flutter clean
+   su una cartella nuova. Si può usare il file 01_VERIFICA.ps1 tramite
+   PowerShell per controllare automaticamente la struttura, scaricare
+   dipendenze, verificare entrambi i package ed eseguire analisi/test.
+   Per compilare la release dopo la verifica: .\01_VERIFICA.ps1 -BuildRelease
+
+4. Il file per Play Console si trova in:
+   build\app\outputs\bundle\release\app-release.aab
+
+   Google Play deve ricevere lo stesso applicationId e la stessa firma
+   della pubblicazione precedente. Incrementare il versionCode se necessario.
+
+PROVA NOTIFICHE E SVEGLIE
+Con una build installata sul telefono, aprire la Dashboard ed entrare
+nelle impostazioni degli avvisi. Concedere i permessi notifiche,
+allarmi esatti e schermo intero dove previsti da Android.
+- Attività fra 2 minuti, sveglia OFF: notifica ordinaria + vibrazione,
+  nessun audio o popup automatica.
+- Attività fra 4 minuti, sveglia ON: suoneria di sistema in loop,
+  avviso a schermo intero quando consentito, apertura della popup
+  in Ainapp allo sblocco o toccando l'avviso.
+- Se la sveglia viene interrotta non si completa l'attività.
+- Impostazioni del sistema (Non disturbare, volume sveglia, permessi,
+  restrizioni batteria) possono incidere sul comportamento.
+- L'interruzione automatica del suono dopo 10 minuti viene mantenuta.
+
+VERIFICA EFFETTUATA
+Verifica statica di YAML, dipendenze importate dai sorgenti Dart,
+presenza degli asset e dei componenti Android nel manifest, test e
+integrità dell'archivio. Non sono disponibili Flutter, Gradle/JDK di
+sviluppo o l'SDK Android in questo ambiente; compilazione e prova su
+telefono devono essere effettuate localmente. Non è un APK/AAB.

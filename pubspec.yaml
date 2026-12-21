@@ -1,7 +1,7 @@
 name: ainapp
 description: Gestione scadenze, categorie, card fedelta e sincronizzazione locale.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.8+9
 
 environment:
   sdk: '>=3.2.0 <4.0.0'
@@ -20,6 +20,8 @@ dependencies:
   image_picker: ^1.1.2
   url_launcher: ^6.3.1
   flutter_local_notifications: ^18.0.1
+  ainapp_android_alerts:
+    path: ainapp_android_alerts
   share_plus: ^10.1.4
   file_picker: ^8.1.4
   open_filex: ^4.5.0

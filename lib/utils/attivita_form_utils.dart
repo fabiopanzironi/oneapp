@@ -29,3 +29,12 @@ DateTime aggiungiPeriodo(DateTime base, String periodicita, int step) {
   final mesi = mesiPerPeriodicita(periodicita);
   return step == 0 || mesi == null ? base : aggiungiMesiClamped(base, mesi * step);
 }
+
+/// Anticipo sul calendario locale: 1440 minuti = giorno precedente alla stessa ora,
+/// anche nei passaggi tra ora solare e legale.
+DateTime notificationAdvanceTime(DateTime due, int minutes) {
+  final days = minutes ~/ 1440;
+  final rest = minutes % 1440;
+  return DateTime(due.year, due.month, due.day - days,
+      due.hour, due.minute - rest);
+}

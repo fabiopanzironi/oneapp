@@ -52,6 +52,24 @@ mixin _DashboardLayout on _DashboardStateBase {
       });
 
     final headerItems = <Widget>[
+            if (AlarmService.instance.isAndroid)
+              ValueListenableBuilder<String?>(
+                valueListenable: AlarmService.instance.androidError,
+                builder: (context, error, _) {
+                  final missing = _androidAlertStatus.values.any((v) => !v);
+                  if (!missing && error == null) return const SizedBox.shrink();
+                  return Card(
+                    color: const Color(0xFFFFF3E0),
+                    child: ListTile(
+                      leading: const Icon(Icons.warning_amber_rounded),
+                      title: const Text('Verifica notifiche e sveglie Android'),
+                      subtitle: Text(error ?? 'Abilita i permessi necessari per ricevere tutti gli avvisi.'),
+                      trailing: const Icon(Icons.settings),
+                      onTap: _apriDialogImpostazioniAvvisi,
+                    ),
+                  );
+                },
+              ),
             if (_ricercaAperta) ...[
               _buildCampoRicercaTop(),
               const SizedBox(height: 12),

@@ -80,6 +80,8 @@ mixin _EditActivityLayout on _EditActivityStateBase {
               titleController: _titoloCtrl,
               dueDate: _dataScadenza,
               onDateChanged: (date) => setState(() => _dataScadenza = date),
+              dueTime: _oraSveglia,
+              onTimeChanged: (v) => setState(() => _oraSveglia = v),
               catItems: catItems,
               category: _categoria,
               onAddCategory: _aggiungiCategoria,
@@ -108,8 +110,6 @@ mixin _EditActivityLayout on _EditActivityStateBase {
               onAdvanceMinutesChanged: (v) => setState(() => _minutiAnticipoSveglia = v),
               alarmEnabled: _svegliaAttiva,
               onAlarmChanged: (v) => setState(() => _svegliaAttiva = v),
-              alarmTime: _oraSveglia,
-              onTimeChanged: (v) => setState(() => _oraSveglia = v),
               extraOptions: [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,

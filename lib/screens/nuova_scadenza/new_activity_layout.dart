@@ -26,6 +26,8 @@ mixin _NewActivityLayout on _NewActivityStateBase {
               titleController: _titoloCtrl,
               dueDate: _dataScadenza,
               onDateChanged: (date) => setState(() => _dataScadenza = date),
+              dueTime: _oraSveglia,
+              onTimeChanged: (v) => setState(() => _oraSveglia = v),
               catItems: catItems,
               category: _categoria,
               onAddCategory: _aggiungiCategoria,
@@ -54,8 +56,6 @@ mixin _NewActivityLayout on _NewActivityStateBase {
               onAdvanceMinutesChanged: (v) => setState(() => _minutiAnticipoSveglia = v),
               alarmEnabled: _svegliaAttiva,
               onAlarmChanged: (v) => setState(() => _svegliaAttiva = v),
-              alarmTime: _oraSveglia,
-              onTimeChanged: (v) => setState(() => _oraSveglia = v),
               extraOptions: [
                   if (isRicorrente) ...[
                     const SizedBox(height: 12),

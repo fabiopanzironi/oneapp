@@ -28,6 +28,8 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
 
     setState(() => _savingActivity = true);
     try {
+      final canSave = await confirmAndroidAlertPermissions(context, needsAlarm: _svegliaAttiva);
+      if (!mounted || !canSave) return;
       String categoriaFinale = (_categoria ?? '').trim();
       if (categoriaFinale.isEmpty) {
         if (_categorie.isNotEmpty) {
@@ -79,8 +81,12 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
         activities.add(s);
       }
       final ids = await DatabaseHelper.instance.insertScadenze(activities);
-      for (var i = 0; i < activities.length; i++) {
-        await AlarmService.instance.scheduleAlarmForScadenza(activities[i].copyWith(id: ids[i]));
+      if (AlarmService.instance.isAndroid) {
+        await AlarmService.instance.syncAllAlarmsFromDb();
+      } else {
+        for (var i = 0; i < activities.length; i++) {
+          await AlarmService.instance.scheduleAlarmForScadenza(activities[i].copyWith(id: ids[i]));
+        }
       }
 
       if (!mounted) return;

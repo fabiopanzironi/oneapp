@@ -29,12 +29,12 @@ mixin _BackupExport on _DatabaseScreenStateBase {
       final jsonText = const JsonEncoder.withIndent('  ').convert(payload);
 
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/oneapp_database_backup.json');
+      final file = File('${dir.path}/ainapp_database_backup.json');
       await file.writeAsString(jsonText, flush: true);
 
       await Share.shareXFiles(
         [XFile(file.path)],
-        text: 'Backup database OneApp',
+        text: 'Backup database Ainapp',
       );
 
       final dopo = await _aggiornaConteggi();

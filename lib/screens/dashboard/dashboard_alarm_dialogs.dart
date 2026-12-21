@@ -6,6 +6,8 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
     bool ripetiScaduteTmp = _ripetiSveglieScadute;
     bool allertaMultiplaTmp = _allertaMultiplaAvvio;
 
+    final androidStatus = await AlarmService.instance.androidStatus();
+    if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -16,9 +18,76 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
             'Impostazioni sveglie e avvisi',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
           ),
-          content: Column(
+          content: SingleChildScrollView(child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (AlarmService.instance.isAndroid) ...[
+                const Text('Notifiche: vibrazione. Sveglie: suoneria di sistema.'),
+                for (final entry in {
+                  'notifications': 'Notifiche Android',
+                  'exact': 'Sveglie e allarmi esatti',
+                  'fullscreen': 'Avvisi a schermo intero',
+                }.entries)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(androidStatus[entry.key] == true
+                        ? Icons.check_circle_outline : Icons.warning_amber_rounded),
+                    title: Text(entry.value),
+                    subtitle: Text(androidStatus[entry.key] == true ? 'Consentito' : 'Da autorizzare'),
+                    trailing: const Icon(Icons.settings),
+                    onTap: () async {
+                      Navigator.of(ctx).pop();
+                      await AlarmService.instance.openAndroidSettings(entry.key);
+                    },
+                  ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(androidStatus['ordinaryChannel'] == false ||
+                          androidStatus['ordinaryVibration'] == false
+                      ? Icons.warning_amber_rounded : Icons.vibration),
+                  title: const Text('Notifiche di scadenza'),
+                  subtitle: Text(androidStatus['ordinaryChannel'] == false ||
+                          androidStatus['ordinaryVibration'] == false
+                      ? 'Attiva avvisi e vibrazione' : 'Impostazioni del canale'),
+                  trailing: const Icon(Icons.settings),
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    await AlarmService.instance.openAndroidSettings('channels');
+                  },
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  label: const Text('Prova notifica e vibrazione'),
+                  onPressed: () async {
+                    try {
+                      await AlarmService.instance.testAndroidNotification();
+                      if (!ctx.mounted) return;
+                      Navigator.of(ctx).pop();
+                    } catch (e) {
+                      if (!ctx.mounted) return;
+                      ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+                        content: Text('Notifica di prova non inviata: $e'),
+                      ));
+                    }
+                  },
+                ),
+                if (androidStatus['alarmChannel'] == false)
+                  TextButton(
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      await AlarmService.instance.openAndroidSettings('alarmChannel');
+                    },
+                    child: const Text('Controlla il canale Sveglie attività'),
+                  ),
+                TextButton(
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await AlarmService.instance.openAndroidSettings('battery');
+                  },
+                  child: const Text('Batteria: verifica le restrizioni di Ainapp'),
+                ),
+                const Divider(),
+              ],
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Ripeti sveglie scadute'),
@@ -34,7 +103,7 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
                 onChanged: (v) => setModalState(() => allertaMultiplaTmp = v),
               ),
             ],
-          ),
+          )),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),

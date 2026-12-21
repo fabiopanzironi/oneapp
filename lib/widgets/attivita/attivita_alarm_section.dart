@@ -1,20 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../app/app_colors.dart';
 import '../../models/attivita_form_options.dart';
-import '../../utils/attivita_form_utils.dart';
 import 'attivita_accordion.dart';
 
 class AttivitaAlarmSection extends StatelessWidget {
   final bool isOpen, advanceEnabled, alarmEnabled;
   final int advanceMinutes;
   final String periodicity;
-  final TimeOfDay alarmTime;
   final List<Widget> extraOptions;
   final VoidCallback onToggle;
   final ValueChanged<String> onPeriodicityChanged;
   final ValueChanged<bool> onAdvanceChanged, onAlarmChanged;
   final ValueChanged<int> onAdvanceMinutesChanged;
-  final ValueChanged<TimeOfDay> onTimeChanged;
 
   const AttivitaAlarmSection({
     super.key,
@@ -23,14 +20,13 @@ class AttivitaAlarmSection extends StatelessWidget {
     required this.advanceEnabled, required this.onAdvanceChanged,
     required this.advanceMinutes, required this.onAdvanceMinutesChanged,
     required this.alarmEnabled, required this.onAlarmChanged,
-    required this.alarmTime, required this.onTimeChanged,
     this.extraOptions = const [],
   });
 
   @override
   Widget build(BuildContext context) => AttivitaAccordion(
               icon: Icons.notifications_none,
-              title: 'Allarmi e frequenze',
+              title: 'Notifiche, sveglie e frequenze',
               isOpen: isOpen,
               onToggle: onToggle,
               child: Column(
@@ -53,7 +49,8 @@ class AttivitaAlarmSection extends StatelessWidget {
                   ...extraOptions,
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Promemoria anticipato'),
+                    title: const Text('Notifica anticipata'),
+                    subtitle: const Text('Vibrazione nella barra Android, senza suoneria.'),
                     activeThumbColor: kAppPrimary,
                     value: advanceEnabled,
                     onChanged: onAdvanceChanged,
@@ -76,25 +73,12 @@ class AttivitaAlarmSection extends StatelessWidget {
                     ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Sveglia alla scadenza'),
+                    title: const Text('Sveglia sonora alla scadenza'),
+                    subtitle: const Text('Suoneria sveglia di sistema e avviso in Ainapp.'),
                     activeThumbColor: kAppPrimary,
                     value: alarmEnabled,
                     onChanged: onAlarmChanged,
                   ),
-                  if (alarmEnabled || advanceEnabled)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.alarm, color: kAppPrimary),
-                      title: const Text('Orario sveglia'),
-                      subtitle: Text(formatAttivitaTime(alarmTime)),
-                      onTap: () async {
-                        final picked = await showTimePicker(
-                          context: context,
-                          initialTime: alarmTime,
-                        );
-                        if (picked != null && context.mounted) onTimeChanged(picked);
-                      },
-                    ),
                 ],
               ),
             );

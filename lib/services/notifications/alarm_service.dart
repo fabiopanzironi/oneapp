@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter/services.dart';
 import '../../utils/in_flight.dart';
 import '../../utils/attivita_form_utils.dart';
 import 'package:flutter/foundation.dart';
@@ -24,6 +26,118 @@ class AlarmService {
   final _initializing = InFlight<void>();
   bool _initialized = false;
   bool _tzInitialized = false;
+  static const _native = MethodChannel('ainapp/android_alerts');
+  bool get isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  Future<void> _androidQueue = Future<void>.value();
+  final ValueNotifier<String?> androidError = ValueNotifier<String?>(null);
+
+  Future<void> _syncAndroid() {
+    final task = _androidQueue.then((_) async {
+      try {
+        await init();
+        final all = await DatabaseHelper.instance.getAllScadenze();
+        final repeat = await getRipetiSveglieScadute();
+        final jobs = <Map<String, dynamic>>[];
+        for (final s in all) {
+          if (s.id == null || !s.attiva || s.eseguita) continue;
+          final time = _parseOraSveglia(s.oraSveglia);
+          final due = DateTime(s.dataScadenza.year, s.dataScadenza.month,
+              s.dataScadenza.day, time.hour, time.minute);
+          void add(int offset, DateTime when, String title, String body,
+              {bool alarm = false, bool daily = false, bool advance = false}) {
+            jobs.add({
+              'id': _notificationIdFor(s.id!, offset: offset),
+              'activityId': s.id,
+              'title': title,
+              'body': body,
+              'year': when.year, 'month': when.month, 'day': when.day,
+              'hour': when.hour, 'minute': when.minute,
+              'alarm': alarm, 'daily': daily,
+              if (advance) 'advanceDue': {
+                'year': due.year, 'month': due.month, 'day': due.day,
+                'hour': due.hour, 'minute': due.minute,
+              },
+            });
+          }
+          // Una notifica ordinaria alla scadenza, anche senza sveglia.
+          add(3, due, 'Scadenza: ${s.titolo}', _dueAlarmBody(s));
+          if (s.svegliaAnticipoAttiva) {
+            final when = notificationAdvanceTime(due, s.minutiAnticipoSveglia);
+            add(1, when, s.titolo, _advanceAlarmBody(s, when), advance: true);
+          }
+          if (s.svegliaAttiva) {
+            add(0, due, 'Sveglia: ${s.titolo}', _dueAlarmBody(s),
+                alarm: true, daily: repeat);
+          }
+        }
+        await _native.invokeMethod<void>('replace', jsonEncode(jobs));
+        // Solo dopo che il nuovo scheduler ha accettato i dati.
+        final prefs = await SharedPreferences.getInstance();
+        if (!(prefs.getBool('ainapp_native_alerts_migrated_v1') ?? false)) {
+          await _plugin.cancelAll();
+          await prefs.setBool('ainapp_native_alerts_migrated_v1', true);
+        }
+        androidError.value = null;
+      } catch (e) {
+        androidError.value = 'Impossibile programmare gli avvisi Android: $e';
+        debugPrint(androidError.value);
+      }
+    });
+    _androidQueue = task;
+    return task;
+  }
+
+  Future<List<Map<String, dynamic>>> pendingAndroidAlarms() async {
+    if (!isAndroid) return [];
+    try {
+      final raw = await _native.invokeMethod<String>('pending');
+      return (jsonDecode(raw ?? '[]') as List)
+          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    } catch (e) {
+      debugPrint('Lettura sveglie Android: $e');
+      return [];
+    }
+  }
+
+  Future<void> dismissAndroidAlarms(List<int> ids) async {
+    await _native.invokeMethod<void>('dismiss', jsonEncode(ids));
+  }
+
+  Future<Map<String, bool>> androidStatus() async {
+    if (!isAndroid) return {};
+    try {
+      return (await _native.invokeMapMethod<String, bool>('status')) ?? {};
+    } catch (e) {
+      debugPrint('Stato permessi Android: $e');
+      return {};
+    }
+  }
+
+  Future<void> requestAndroidNotificationsPermission() async {
+    if (!isAndroid) return;
+    await init();
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await android?.requestNotificationsPermission();
+    } catch (e) {
+      debugPrint('Richiesta notifiche Android: $e');
+    }
+  }
+
+  Future<void> testAndroidNotification() async {
+    if (!isAndroid) return;
+    await _native.invokeMethod<void>('testNotification');
+  }
+
+  Future<void> openAndroidSettings(String kind) async {
+    try {
+      await _native.invokeMethod<void>('settings', kind);
+    } catch (e) {
+      debugPrint('Impostazioni Android: $e');
+    }
+  }
+
 
   Future<bool> getRipetiSveglieScadute() async {
     final prefs = await SharedPreferences.getInstance();
@@ -63,9 +177,6 @@ class AlarmService {
         macOS: darwinSettings,
       );
       await _plugin.initialize(initSettings);
-      final androidImpl = _plugin
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      await androidImpl?.requestNotificationsPermission();
       _initialized = true;
     } catch (_) {
       _initialized = false;
@@ -77,6 +188,7 @@ class AlarmService {
     bool? ripetiScaduteOverride,
   }) async {
     if (kIsWeb || s.id == null) return;
+    if (isAndroid) return _syncAndroid();
     try {
       await init();
       await cancelAlarmForScadenza(s.id!);
@@ -142,7 +254,7 @@ class AlarmService {
           ora.hour,
           ora.minute,
         );
-        final anticipoRaw = baseScad.subtract(Duration(minutes: s.minutiAnticipoSveglia));
+        final anticipoRaw = notificationAdvanceTime(baseScad, s.minutiAnticipoSveglia);
         final anticipoDt = tz.TZDateTime(
           tz.local,
           anticipoRaw.year,
@@ -154,8 +266,8 @@ class AlarmService {
         if (anticipoDt.isAfter(now)) {
           await _schedule(
             _notificationIdFor(s.id!, offset: 1),
-            'Promemoria: ${s.titolo}',
-            _advanceAlarmBody(s),
+            s.titolo,
+            _advanceAlarmBody(s, anticipoRaw),
             anticipoDt,
             groupKey,
           );
@@ -187,6 +299,7 @@ class AlarmService {
 
   Future<void> cancelAlarmForScadenza(int scadenzaId) async {
     if (kIsWeb) return;
+    if (isAndroid) return _syncAndroid();
     try {
       await _plugin.cancel(_notificationIdFor(scadenzaId, offset: 0));
       await _plugin.cancel(_notificationIdFor(scadenzaId, offset: 1));
@@ -201,6 +314,7 @@ class AlarmService {
 
   Future<void> syncAllAlarmsFromDb() async {
     if (kIsWeb) return;
+    if (isAndroid) return _syncAndroid();
     try {
       final scadenze = await DatabaseHelper.instance.getAllScadenze();
       final ripetiScadute = await getRipetiSveglieScadute();
