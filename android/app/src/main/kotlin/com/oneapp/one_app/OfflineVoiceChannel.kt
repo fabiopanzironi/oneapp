@@ -35,7 +35,10 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
         val events: MethodChannel,
         val prompt: String? = null,
         val listenAfterPrompt: Boolean = true,
-        val guided: Boolean = false
+        val guided: Boolean = false,
+        val speechSpeedPercent: Int = 100,
+        val initialSilenceMs: Int = 5000,
+        val trailingSilenceMs: Int = if (guided) 2000 else 5000
     ) {
         // Only accessed on the Android main thread.
         var playback: OfflineSummaryPrompt? = null
@@ -50,7 +53,9 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
     init {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "start" -> begin(Session(result, channel))
+                "start" -> begin(Session(result, channel,
+                    initialSilenceMs = (call.argument<Number>("initialSilenceMs")?.toInt() ?: 5000).coerceIn(2000, 15000),
+                    trailingSilenceMs = (call.argument<Number>("trailingSilenceMs")?.toInt() ?: 5000).coerceIn(1000, 10000)))
                 "stop" -> {
                     session?.takeIf { it.events === channel }?.stop = true
                     result.success(null)
@@ -73,7 +78,10 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                     } else {
                         begin(Session(result, events, prompt,
                             call.argument<Boolean>("listen") != false,
-                            events === wizardChannel || call.argument<Boolean>("guided") == true))
+                            events === wizardChannel || call.argument<Boolean>("guided") == true,
+                            (call.argument<Number>("speechSpeedPercent")?.toInt() ?: 100).coerceIn(75, 150),
+                            (call.argument<Number>("initialSilenceMs")?.toInt() ?: 5000).coerceIn(2000, 15000),
+                            (call.argument<Number>("trailingSilenceMs")?.toInt() ?: 2000).coerceIn(1000, 10000)))
                     }
                 }
                 "cancel" -> requestCancel(events, result)
@@ -121,7 +129,7 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
     /** Called on the worker; prepare the microphone first, then wait for audible TTS completion. */
     private fun speakPrompt(s: Session): Boolean {
         val prompt = s.prompt ?: return !s.cancelled
-        val playback = OfflineSummaryPrompt(activity.applicationContext, prompt)
+        val playback = OfflineSummaryPrompt(activity.applicationContext, prompt, s.speechSpeedPercent)
         activity.runOnUiThread {
             if (session !== s || s.cancelled) playback.cancel()
             else {
@@ -250,11 +258,14 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                         }
                         val segments = mutableListOf<String>()
                         val samples = ShortArray(1600)
-                        val maxDurationMs = if (s.prompt == null) 45000L else 15000L
+                        // Do not cut a guided session off before the selected
+                        // initial and trailing waiting intervals can elapse.
+                        val maxDurationMs = if (s.prompt == null) 45000L else
+                            maxOf(15000L, s.initialSilenceMs.toLong() + s.trailingSilenceMs + 8000L)
                         val deadline = SystemClock.elapsedRealtime() + maxDurationMs
                         val silence = VoiceSilenceDetector(
-                            RATE, initialSilenceMs = 5000,
-                            trailingSilenceMs = if (s.guided) 2000 else 5000
+                            RATE, initialSilenceMs = s.initialSilenceMs,
+                            trailingSilenceMs = s.trailingSilenceMs
                         )
                         var nextLevel = 0L
                         fun append(json: String) {
@@ -282,8 +293,8 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                                     append(activeRecognizer.result)
                                 }
                                 // A Vosk segment boundary is not the end of dictation.
-                                // Five seconds to begin, then two seconds of silence for
-                                // guided answers; retain the old timeout for legacy dictation.
+                                // Respect the initial and trailing silence configured by the user. Since
+                                // the detector counts PCM samples, TTS time is not included.
                                 if (silenceReached) break
                             }
                         }

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/voice/voice_timing_settings.dart';
+
 const _voiceBlue = Color(0xFF1565C0);
 const _voiceRed = Color(0xFFC62828);
 
@@ -95,14 +97,17 @@ class VoiceSheet extends StatelessWidget {
 }
 
 /// The Android implementation runs Vosk exclusively on the device.
-Future<String?> recordOfflineActivity(BuildContext context) =>
-    showVoiceBottomSheet<String>(
-      context: context,
-      builder: (_) => const _OfflineVoiceDialog(),
-    );
+Future<String?> recordOfflineActivity(
+  BuildContext context, {
+  VoiceTimingSettings timing = VoiceTimingSettings.defaults,
+}) => showVoiceBottomSheet<String>(
+  context: context,
+  builder: (_) => _OfflineVoiceDialog(timing: timing),
+);
 
 class _OfflineVoiceDialog extends StatefulWidget {
-  const _OfflineVoiceDialog();
+  final VoiceTimingSettings timing;
+  const _OfflineVoiceDialog({required this.timing});
   @override
   State<_OfflineVoiceDialog> createState() => _OfflineVoiceDialogState();
 }
@@ -156,7 +161,10 @@ class _OfflineVoiceDialogState extends State<_OfflineVoiceDialog> {
 
   Future<void> _record() async {
     try {
-      final result = await _channel.invokeMethod<String>('start');
+      final result = await _channel.invokeMethod<String>(
+        'start',
+        widget.timing.channelArguments(guided: false),
+      );
       _finished = true;
       _stopClock();
       if (!mounted || _closing) return;
@@ -320,7 +328,9 @@ class _OfflineVoiceDialogState extends State<_OfflineVoiceDialog> {
               const SizedBox(height: 26),
             ],
             Text(
-              _stopping ? 'Sto interpretando il testo riconosciuto.' : 'Parla ora. La registrazione termina dopo 5 secondi di silenzio.\nEs. “Pagare la bolletta domani alle nove e trenta, 75 euro, con sveglia e preavviso di un’ora”.',
+              _stopping
+                  ? 'Sto interpretando il testo riconosciuto.'
+                  : 'Parla ora. Hai ${VoiceTimingSettings.secondsText(widget.timing.initialSeconds)} per iniziare. La registrazione termina dopo ${VoiceTimingSettings.secondsText(widget.timing.freePauseSeconds)} di silenzio.\nEs. “Pagare la bolletta domani alle nove e trenta, 75 euro, con sveglia e preavviso di un’ora”.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,

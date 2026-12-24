@@ -11,6 +11,8 @@ mixin _NewActivityVoice on _NewActivityStateBase {
       if (!mounted) return;
       final reference = DateTime.now();
       final mode = await VoiceInputSettings.getMode();
+      final speechSpeed = await VoiceInputSettings.getSpeechSpeed();
+      final timing = await VoiceInputSettings.getTiming();
       if (!mounted) return;
       final VoiceActivityDraft? guidedDraft;
       if (mode == VoiceInputMode.guided) {
@@ -18,9 +20,11 @@ mixin _NewActivityVoice on _NewActivityStateBase {
           context,
           reference: reference,
           categories: categories,
+          speechSpeedPercent: speechSpeed,
+          timing: timing,
         );
       } else {
-        final spoken = await recordOfflineActivity(context);
+        final spoken = await recordOfflineActivity(context, timing: timing);
         guidedDraft = spoken == null
             ? null
             : VoiceActivityParser.parseFree(
@@ -69,6 +73,8 @@ mixin _NewActivityVoice on _NewActivityStateBase {
         context: context,
         builder: (_) => _VoiceActivityReview(
           guidedDraft: draftForReview.withCategory(chosenCategory),
+          timing: timing,
+          speechSpeedPercent: speechSpeed,
           availableCategories: categories.isEmpty
               ? const ['Altro']
               : categories,
@@ -169,6 +175,8 @@ class _VoiceReviewResult {
 
 class _VoiceActivityReview extends StatefulWidget {
   final VoiceActivityDraft guidedDraft;
+  final int speechSpeedPercent;
+  final VoiceTimingSettings timing;
   final List<String> availableCategories;
   final String defaultCategory;
   final List<String> systemImages;
@@ -186,6 +194,8 @@ class _VoiceActivityReview extends StatefulWidget {
 
   const _VoiceActivityReview({
     required this.guidedDraft,
+    required this.speechSpeedPercent,
+    required this.timing,
     required this.availableCategories,
     required this.defaultCategory,
     required this.systemImages,
@@ -323,6 +333,8 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
             'prompt': attempt == 0 ? _summary(draft) : 'Non ho compreso la risposta. Confermi l’inserimento? Rispondi sì oppure no.',
             'listen': draft.complete,
             'guided': true,
+            'speechSpeedPercent': widget.speechSpeedPercent,
+            ...widget.timing.channelArguments(guided: true),
           },
         );
         if (!isCurrent()) return;

@@ -1,0 +1,43 @@
+AINAPP 1.0.18+19 — Tempi di ascolto vocale personalizzabili
+
+Aggiornamento cumulativo. Estrarre nella cartella
+C:\Applications\Ainapp\flutter_app sovrascrivendo i file esistenti.
+Non è necessario riapplicare gli aggiornamenti precedenti.
+Conservare il progetto esistente, immagini, chiavi di firma
+e modello vocale già installato:
+android/app/src/main/assets/vosk-model-small-it-0.22.zip
+
+Impostazioni -> Inserimento vocale -> Tempi di ascolto:
+1. Attesa prima di parlare: da 2 a 15 secondi (default 5).
+   Vale per tutte le domande, dettatura libera e conferma.
+2. Pausa dopo risposta guidata: da 1 a 10 secondi (default 2).
+   Dopo il silenzio selezionato viene interpretata la risposta
+   e si passa alla domanda successiva. Vale anche per il sì/no.
+3. Pausa dopo dettatura libera: da 1 a 10 secondi (default 5).
+   Dopo il silenzio selezionato parte l'interpretazione e il riepilogo.
+
+Incrementi di 1 secondo. Il conteggio della pausa riparte quando
+si riprende a parlare. Il tempo della domanda TTS non è contato.
+Le preferenze restano memorizzate; Salva applica, Annulla non applica.
+Il pulsante Ripristina tempi predefiniti riporta 5/2/5 secondi.
+Il cursore velocità della voce resta presente. Tutti i cursori
+compaiono soltanto nelle impostazioni, non durante la registrazione.
+Nell'inserimento viene mostrato solo il tempo effettivo selezionato.
+La dettatura libera mantiene il limite massimo di 45 secondi.
+Le sessioni guidate ammettono più tempo se sono selezionate attese più lunghe.
+
+Installazione:
+  flutter clean
+  flutter pub get
+  flutter run --release
+
+Test autonomo Dart:
+  dart tools/voice_timing_smoke.dart
+Test preferenze Flutter (da eseguire sul PC):
+  flutter test test/voice_input_settings_test.dart
+Test detector PCM (richiede compilatore Kotlin):
+  kotlinc android/app/src/main/kotlin/com/oneapp/one_app/VoiceSilenceDetector.kt tools/voice_silence_test.kt -include-runtime -d voice-silence-test.jar
+  java -jar voice-silence-test.jar
+
+Test logica Dart eseguiti. Build release, test Flutter/Kotlin
+e tempi reali di ascolto da verificare sul dispositivo Android.

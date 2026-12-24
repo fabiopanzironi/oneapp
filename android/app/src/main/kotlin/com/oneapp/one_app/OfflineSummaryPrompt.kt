@@ -11,7 +11,8 @@ import java.util.concurrent.CountDownLatch
 /** One Italian on-device utterance. All engine lifecycle calls run on the main thread. */
 internal class OfflineSummaryPrompt(
     private val context: Context,
-    private val text: String
+    private val text: String,
+    private val speechSpeedPercent: Int = 100
 ) {
     val done = CountDownLatch(1)
     @Volatile var error: String? = null
@@ -55,7 +56,12 @@ internal class OfflineSummaryPrompt(
                 finish("Riepilogo troppo lungo per la lettura vocale.")
                 return
             }
-            tts.setSpeechRate(0.95f)
+            // 100% preserves the original 0.95 speaking rate.
+            val speechRate = 0.95f * (speechSpeedPercent.coerceIn(75, 150) / 100f)
+            if (tts.setSpeechRate(speechRate) != TextToSpeech.SUCCESS) {
+                finish("Impossibile impostare la velocità della voce.")
+                return
+            }
             if (tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String) {}
                 override fun onDone(utteranceId: String) {

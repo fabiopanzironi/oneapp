@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/voice/voice_activity_parser.dart';
+import '../../services/voice/voice_speech_speed.dart';
+import '../../services/voice/voice_timing_settings.dart';
 import 'offline_voice_dialog.dart';
 
 const _wizardChannel = MethodChannel('ainapp/offline_voice_wizard');
@@ -14,10 +16,16 @@ Future<VoiceActivityDraft?> recordGuidedActivity(
   BuildContext context, {
   required DateTime reference,
   List<String> categories = const [],
+  int speechSpeedPercent = VoiceSpeechSpeed.defaultPercent,
+  VoiceTimingSettings timing = VoiceTimingSettings.defaults,
 }) => showVoiceBottomSheet<VoiceActivityDraft>(
   context: context,
-  builder: (_) =>
-      _GuidedVoiceDialog(reference: reference, categories: categories),
+  builder: (_) => _GuidedVoiceDialog(
+    reference: reference,
+    categories: categories,
+    speechSpeedPercent: speechSpeedPercent,
+    timing: timing,
+  ),
 );
 
 /// The native model is retained only across the questions and final summary.
@@ -32,7 +40,14 @@ Future<void> releaseGuidedVoiceModel() async {
 class _GuidedVoiceDialog extends StatefulWidget {
   final DateTime reference;
   final List<String> categories;
-  const _GuidedVoiceDialog({required this.reference, required this.categories});
+  final int speechSpeedPercent;
+  final VoiceTimingSettings timing;
+  const _GuidedVoiceDialog({
+    required this.reference,
+    required this.categories,
+    required this.speechSpeedPercent,
+    required this.timing,
+  });
 
   @override
   State<_GuidedVoiceDialog> createState() => _GuidedVoiceDialogState();
@@ -191,6 +206,8 @@ class _GuidedVoiceDialogState extends State<_GuidedVoiceDialog> {
               : 'Non ho compreso. ${_prompts[step]}',
           'listen': true,
           'guided': true,
+          'speechSpeedPercent': widget.speechSpeedPercent,
+          ...widget.timing.channelArguments(guided: true),
         });
         if (!valid()) return;
         final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -394,10 +411,10 @@ class _GuidedVoiceDialogState extends State<_GuidedVoiceDialog> {
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           if (_listening)
-            const Text(
-              '5 secondi per iniziare · 2 secondi di silenzio per terminare',
+            Text(
+              '${VoiceTimingSettings.secondsText(widget.timing.initialSeconds)} per iniziare · ${VoiceTimingSettings.secondsText(widget.timing.guidedPauseSeconds)} di silenzio per terminare',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
           if (_error != null) ...[
             const SizedBox(height: 10),
