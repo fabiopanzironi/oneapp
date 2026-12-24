@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import 'attivita_image_picker.dart';
 import '../../utils/attivita_form_utils.dart';
 
@@ -18,169 +19,248 @@ List<Widget> buildAttivitaBasicFields({
   required VoidCallback onAddCategory,
   required VoidCallback onManageCategories,
   required ValueChanged<String?> onCategoryChanged,
+  bool showVoiceInput = false,
+  VoidCallback? onVoiceInput,
 }) => [
-            Center(child: AttivitaImageBadge(imagePath: imagePath, onTap: onImageTap)),
-            const SizedBox(height: 14),
-            const Text(
-              'Titolo',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.black87),
-            ),
-            const SizedBox(height: 6),
-            TextFormField(
-              controller: titleController,
-              decoration: InputDecoration(
-                hintText: 'Es. Bolletta luce',
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
+  Center(
+    child: AttivitaImageBadge(imagePath: imagePath, onTap: onImageTap),
+  ),
+  const SizedBox(height: 14),
+  const Text(
+    'Titolo',
+    style: TextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+      color: Colors.black87,
+    ),
+  ),
+  const SizedBox(height: 6),
+  if (showVoiceInput) ...[
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: _activityTitleField(titleController)),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 48,
+          height: 48,
+          child: Tooltip(
+            message: 'Inserisci con la voce',
+            child: FilledButton(
+              key: const ValueKey('new-activity-voice'),
+              onPressed: onVoiceInput,
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF1565C0),
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              validator: (v) => (v == null || v.trim().isEmpty) ? 'Inserisci un titolo' : null,
+              child: const Icon(Icons.mic_none, size: 25),
             ),
-            const SizedBox(height: 14),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final labelStyle = const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w700, color: Colors.black87,
-                );
-                Widget pickerField({
-                  required String label,
-                  required String value,
-                  required IconData icon,
-                  required VoidCallback onTap,
-                }) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 4),
+    const Align(
+      alignment: Alignment.centerRight,
+      child: Text(
+        'Inserisci con la voce',
+        style: TextStyle(fontSize: 12, color: Color(0xFF60758D)),
+      ),
+    ),
+  ] else
+    _activityTitleField(titleController),
+  const SizedBox(height: 14),
+  LayoutBuilder(
+    builder: (context, constraints) {
+      final labelStyle = const TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        color: Colors.black87,
+      );
+      Widget pickerField({
+        required String label,
+        required String value,
+        required IconData icon,
+        required VoidCallback onTap,
+      }) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: labelStyle),
+          const SizedBox(height: 6),
+          Semantics(
+            button: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
+                child: Row(
                   children: [
-                    Text(label, style: labelStyle),
-                    const SizedBox(height: 6),
-                    Semantics(
-                      button: true,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: onTap,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade300),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(icon, color: const Color(0xFF1565C0), size: 20),
-                              const SizedBox(width: 8),
-                              Expanded(child: Text(value, style: const TextStyle(
-                                fontSize: 15.5, color: Colors.black87,
-                              ))),
-                            ],
-                          ),
+                    Icon(icon, color: const Color(0xFF1565C0), size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        value,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          color: Colors.black87,
                         ),
                       ),
                     ),
                   ],
-                );
-                final dateField = pickerField(
-                  label: 'Data di scadenza',
-                  value: DateFormat('dd/MM/yyyy').format(dueDate),
-                  icon: Icons.calendar_today_outlined,
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: dueDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2040),
-                    );
-                    if (picked != null && context.mounted) onDateChanged(picked);
-                  },
-                );
-                final timeField = pickerField(
-                  label: 'Orario',
-                  value: formatAttivitaTime(dueTime),
-                  icon: Icons.access_time,
-                  onTap: () async {
-                    final picked = await showTimePicker(
-                      context: context,
-                      initialTime: dueTime,
-                      builder: (context, child) => MediaQuery(
-                        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-                        child: child!,
-                      ),
-                    );
-                    if (picked != null && context.mounted) onTimeChanged(picked);
-                  },
-                );
-                // Keep both fields accessible on narrow displays or large text.
-                if (constraints.maxWidth < 300 ||
-                    MediaQuery.textScalerOf(context).scale(15) > 20) {
-                  return Column(children: [
-                    dateField, const SizedBox(height: 14), timeField,
-                  ]);
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 8, child: dateField),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 5, child: timeField),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Categoria',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.black87),
-                  ),
-                ),
-                InkWell(
-                  onTap: onAddCategory,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Text(
-                      '+ Nuova',
-                      style: TextStyle(color: Color(0xFF1565C0), fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                  ),
-                ),
-                InkWell(
-                  onTap: onManageCategories,
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Text(
-                      'Gestisci',
-                      style: TextStyle(color: Colors.black54, fontWeight: FontWeight.w500, fontSize: 13),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              initialValue: catItems.contains(category)
-                  ? category
-                  : (catItems.isNotEmpty ? catItems.first : null),
-              decoration: InputDecoration(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
                 ),
               ),
-              items: catItems.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-              onChanged: onCategoryChanged,
             ),
-            const SizedBox(height: 16),
-  ];
+          ),
+        ],
+      );
+      final dateField = pickerField(
+        label: 'Data di scadenza',
+        value: DateFormat('dd/MM/yyyy').format(dueDate),
+        icon: Icons.calendar_today_outlined,
+        onTap: () async {
+          final picked = await showDatePicker(
+            context: context,
+            initialDate: dueDate,
+            firstDate: DateTime(2020),
+            lastDate: DateTime(2040),
+          );
+          if (picked != null && context.mounted) onDateChanged(picked);
+        },
+      );
+      final timeField = pickerField(
+        label: 'Orario',
+        value: formatAttivitaTime(dueTime),
+        icon: Icons.access_time,
+        onTap: () async {
+          final picked = await showTimePicker(
+            context: context,
+            initialTime: dueTime,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(alwaysUse24HourFormat: true),
+              child: child!,
+            ),
+          );
+          if (picked != null && context.mounted) onTimeChanged(picked);
+        },
+      );
+      // Keep both fields accessible on narrow displays or large text.
+      if (constraints.maxWidth < 300 ||
+          MediaQuery.textScalerOf(context).scale(15) > 20) {
+        return Column(
+          children: [dateField, const SizedBox(height: 14), timeField],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: 8, child: dateField),
+          const SizedBox(width: 12),
+          Expanded(flex: 5, child: timeField),
+        ],
+      );
+    },
+  ),
+  const SizedBox(height: 14),
+  Row(
+    children: [
+      const Expanded(
+        child: Text(
+          'Categoria',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: Colors.black87,
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: onAddCategory,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Text(
+            '+ Nuova',
+            style: TextStyle(
+              color: Color(0xFF1565C0),
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ),
+      InkWell(
+        onTap: onManageCategories,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: Text(
+            'Gestisci',
+            style: TextStyle(
+              color: Colors.black54,
+              fontWeight: FontWeight.w500,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ),
+    ],
+  ),
+  const SizedBox(height: 6),
+  DropdownButtonFormField<String>(
+    key: ValueKey(category),
+    initialValue: catItems.contains(category)
+        ? category
+        : (catItems.isNotEmpty ? catItems.first : null),
+    decoration: InputDecoration(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+    ),
+    items: catItems
+        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+        .toList(),
+    onChanged: onCategoryChanged,
+  ),
+  const SizedBox(height: 16),
+];
+
+Widget _activityTitleField(TextEditingController titleController) =>
+    TextFormField(
+      controller: titleController,
+      decoration: InputDecoration(
+        hintText: 'Es. Bolletta luce',
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+      ),
+      validator: (v) =>
+          (v == null || v.trim().isEmpty) ? 'Inserisci un titolo' : null,
+    );

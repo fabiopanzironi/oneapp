@@ -41,6 +41,23 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
       }
 
       if (!mounted) return;
+      // Apply the same automatic suggestion on manual insertion too. Check
+      // again after the asynchronous reads to respect any manual choice.
+      if (!_iconaPersonalizzataUtente) {
+        final systemImages = await _loadSystemActivityImages();
+        final categoryImage = await CategoryService.instance.getCategoryIcon(categoriaFinale);
+        if (!mounted) return;
+        if (!_iconaPersonalizzataUtente) {
+          final suggested = ActivityImageSelector.choose(
+            title: _titoloCtrl.text,
+            category: categoriaFinale,
+            categoryImage: categoryImage,
+            currentImage: _imagePath,
+            systemImages: systemImages,
+          );
+          if (suggested != _imagePath) setState(() => _imagePath = suggested);
+        }
+      }
       final importo = parseAttivitaImporto(_importoCtrl.text);
       final notePulite = _noteCtrl.text.trim();
       final isRicorrente = _periodicita != 'Una tantum';
@@ -81,15 +98,24 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
         activities.add(s);
       }
       final ids = await DatabaseHelper.instance.insertScadenze(activities);
-      if (AlarmService.instance.isAndroid) {
-        await AlarmService.instance.syncAllAlarmsFromDb();
-      } else {
-        for (var i = 0; i < activities.length; i++) {
-          await AlarmService.instance.scheduleAlarmForScadenza(activities[i].copyWith(id: ids[i]));
+      String? notificationWarning;
+      try {
+        if (AlarmService.instance.isAndroid) {
+          await AlarmService.instance.syncAllAlarmsFromDb();
+        } else {
+          for (var i = 0; i < activities.length; i++) {
+            await AlarmService.instance.scheduleAlarmForScadenza(activities[i].copyWith(id: ids[i]));
+          }
         }
+      } catch (_) {
+        notificationWarning = ' Non è stato possibile aggiornare gli avvisi.';
       }
 
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text((count == 1 ? 'Attività inserita correttamente.' :
+          '$count attività inserite correttamente.') + (notificationWarning ?? '')),
+      ));
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;

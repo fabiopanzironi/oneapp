@@ -1,0 +1,63 @@
+AINAPP 1.0.12+13 — SCELTA AUTOMATICA DELL'IMMAGINE ATTIVITA'
+
+Pacchetto CUMULATIVO di soli file modificati rispetto alla 1.0.9.
+Comprende anche la fine automatica dopo 5 secondi di silenzio (1.0.10)
+e il riepilogo con conferma vocale italiana (1.0.11).
+Puo' essere applicato direttamente a 1.0.9, 1.0.10 oppure 1.0.11.
+Fare una copia di sicurezza, quindi estrarre nella radice Flutter mantenendo
+i percorsi e sovrascrivendo soltanto i file omonimi.
+Conservare il modello Vosk della 1.0.9, il catalogo esistente
+lib/services/assets/asset_image_catalog.dart, assets/logo.png, assets/images/,
+firma e impostazioni locali. Non contiene nuovi file immagine o APK.
+
+  flutter pub get
+  dart tools/activity_image_selector_smoke.dart
+  dart tools/voice_confirmation_smoke.dart
+  flutter test test/voice_activity_parser_test.dart
+  flutter build apk --release
+
+Installare sopra la versione precedente usando la stessa firma.
+Non disinstallare l'app. Nessuna modifica al database.
+
+SCELTA IMMAGINE
+- Dopo la dettatura il sistema seleziona un'immagine tra quelle effettivamente
+  disponibili nel catalogo delle immagini del dispositivo.
+- Il titolo ha priorita' quando contiene un argomento riconoscibile
+  (ad esempio visita medica, auto, telefono, assicurazione).
+- Se il titolo non identifica un argomento specifico, usa l'icona associata
+  alla categoria o una corrispondenza generica. In ultima istanza propone
+  un'icona neutra esistente, se disponibile.
+- L'immagine automatica compare nel riepilogo prima della conferma vocale.
+  Modificando il testo trascritto viene ricalcolata. Con "Modifica campi"
+  si puo' tornare alla schermata di inserimento e cambiare l'immagine.
+- Dopo il salvataggio, l'immagine selezionata e' memorizzata nell'attivita',
+  anche per eventuali occorrenze ricorrenti.
+- Una selezione manuale, sia di un'immagine di sistema che di una foto
+  personale, o una rimozione volontaria, non viene mai sostituita.
+- Anche l'inserimento manuale usa la selezione automatica al salvataggio,
+  se l'utente non ha scelto un'immagine.
+- Il motore e' locale a parole chiave e sinonimi: nessuna AI remota e
+  nessuna immagine generata o scaricata. Se il catalogo non e' accessibile,
+  conserva l'immagine corrente.
+
+COLLAUDO SU ANDROID
+1. Senza cambiare immagine: dettare "Visita medica domani alle nove".
+   Verificare l'icona sanitaria nel riepilogo, dire si', verificare nel calendario.
+2. Dettare "Revisione auto domani alle dieci": verificare l'icona auto.
+3. Scegliere una foto o icona prima della dettatura e confermare:
+   l'immagine scelta deve restare identica.
+4. Rimuovere volontariamente l'immagine e salvare: nessuna sostituzione.
+5. Con "Modifica campi", cambiare il titolo e salvare: la proposta deve
+   adattarsi, a meno che sia stata scelta/rimossa manualmente.
+6. Verificare una frase sconosciuta, assenza di un'icona specifica e Annulla.
+7. Collaudare anche silenzio 5 secondi, lettura vocale e risposta si'/no
+   (serve una voce italiana Android installata offline).
+
+VERIFICHE
+27 controlli per scelta immagine e integrazione parser superati su Dart.
+28 controlli conferma vocale e 13 controlli del parser superati.
+Analisi Dart dei servizi vocali e della selezione immagini senza errori.
+I file grafici originali non erano inclusi nel sorgente inviato: il test usa
+i nomi di immagini noti dal codice e un catalogo di prova. Il catalogo reale
+viene letto dall'app in esecuzione. Flutter/Android SDK non disponibile
+nell'ambiente: compilazione e prova su telefono ancora da effettuare.

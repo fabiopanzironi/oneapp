@@ -1,0 +1,24 @@
+AINAPP 1.0.12+13 - PACCHETTO VOCE COMPLETO (correzione distribuzione)
+
+Questo ZIP contiene tutti i file vocali modificati o aggiunti nelle versioni
+1.0.9, 1.0.10, 1.0.11 e 1.0.12, incluso il parser mancante:
+lib/services/voice/voice_activity_parser.dart
+e il modello italiano Vosk offline con licenza.
+
+Applicabile direttamente a Ainapp 1.0.8 o a una delle versioni vocali successive.
+1. Chiudere l'IDE e fare una copia di sicurezza del progetto.
+2. Estrarre lo ZIP nella radice Flutter (la cartella che contiene pubspec.yaml),
+   sovrascrivendo i file omonimi e conservando la struttura delle cartelle.
+3. Non cancellare assets/logo.png, assets/images/, il catalogo immagini,
+   android/key.properties, firma o impostazioni originali.
+4. Da PowerShell nella radice:
+      flutter pub get
+      flutter run --release
+
+Nessun aggiornamento Flutter, Kotlin o Gradle necessario per l'errore di
+"voice_activity_parser.dart not found". Nessuna modifica al database.
+Controllare l'eventuale primo nuovo errore se la compilazione non termina.
+
+La versione dell'app rimane 1.0.12+13: e' una correzione del pacchetto,
+non una modifica funzionale. Le modifiche alle carte fedelta' richieste
+successivamente non sono ancora incluse.

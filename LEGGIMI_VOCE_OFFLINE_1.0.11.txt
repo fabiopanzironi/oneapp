@@ -1,0 +1,61 @@
+AINAPP 1.0.11+12 — RIEPILOGO E CONFERMA VOCALE OFFLINE
+
+Aggiornamento incrementale su Ainapp 1.0.10. Fare una copia di sicurezza
+ed estrarre lo ZIP nella radice Flutter mantenendo i percorsi, sovrascrivendo
+i file omonimi. Il modello italiano Vosk della 1.0.9 e il rilevatore di
+silenzio della 1.0.10 devono rimanere nel progetto.
+
+  flutter pub get
+  dart tools/voice_confirmation_smoke.dart
+  flutter test test/voice_activity_parser_test.dart
+  flutter build apk --release
+
+Installare l'APK sopra la versione precedente con la stessa firma.
+Non disinstallare l'app. Nessuna modifica allo schema del database.
+
+FLUSSO
+1. Toccare il microfono, dettare l'attivita' e attendere cinque secondi
+   di silenzio consecutivo (o premere Termina registrazione).
+2. Viene mostrato il riepilogo. La voce italiana del sistema Android legge
+   titolo, data, ora, categoria, eventuale importo, sveglia/preavviso,
+   ripetizione ed eventuale presenza di note/allegati.
+3. La voce chiede: "Confermi l'inserimento? Rispondi si' oppure no."
+   Il microfono viene preparato prima del riepilogo ma si attiva SOLO
+   quando il motore TTS comunica la fine della riproduzione.
+4. Rispondere "si'" oppure "confermo": dopo il silenzio il risultato viene
+   interpretato e si procede al normale salvataggio, con i controlli previsti.
+   Con "no" oppure "annulla" il riepilogo si chiude senza inserire nulla.
+5. Silenzio o risposta ambigua: una sola nuova richiesta vocale automatica.
+   Se ancora non riconosciuta, nessun salvataggio: ripetere o usare i pulsanti.
+6. In caso di dati non validi il riepilogo vocale avvisa che occorre correggere
+   i dati e NON ascolta una risposta di conferma. Nessun inserimento automatico.
+   Restano disponibili Annulla, Modifica campi e Conferma e salva (se valido).
+   Il testo e' modificabile dopo l'interruzione/fine della conferma vocale;
+   l'icona permette di interrompere o ripetere il riepilogo.
+
+La risposta vocale usa ancora il modello Vosk locale. Il riconoscimento
+termina dopo 5 secondi di silenzio, con un limite di 15 secondi per la risposta.
+La lettura utilizza soltanto una voce italiana Android dichiarata offline,
+non il servizio di sintesi in rete. Il pacchetto non include una nuova voce
+TTS: se mancante, installarne una italiana dalle impostazioni Android della
+sintesi vocale e riprovare, oppure usare la conferma manuale.
+Nessuna registrazione audio viene salvata.
+
+COLLAUDO CONSIGLIATO SUL TELEFONO (anche in modalita' aereo)
+- Dettare un'attivita' completa, ascoltare il riepilogo e rispondere "si'".
+  Verificare che venga inserita una sola volta.
+- Ripetere rispondendo "no": nessun inserimento.
+- Non rispondere o dire "forse": ripete una volta la domanda, poi non salva.
+- Dire "si' ma no": nessun salvataggio se trascritto come risposta ambigua.
+- Verificare che la domanda emessa dall'altoparlante non venga riconosciuta
+  come risposta; il microfono non registra durante la lettura.
+- Provare dati incompleti, modifica testo e ripetizione, chiusura del pannello,
+  schermata bloccata/app in background e assenza di una voce italiana locale.
+- Verificare permessi e notifica/sveglia dopo un inserimento.
+
+VERIFICHE SVOLTE
+28 controlli Dart su conferme, rifiuti, risposte ambigue e riepilogo superati.
+13 controlli Dart del parser preesistente superati.
+Analisi Dart dei servizi vocali senza errori; XML del manifest valido.
+Il compilatore Kotlin/SDK Flutter e un dispositivo Android non sono disponibili
+nell'ambiente di preparazione: APK, sintesi e microfono non collaudati dal vivo.

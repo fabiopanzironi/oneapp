@@ -1,0 +1,66 @@
+AINAPP 1.0.9+10 — INSERIMENTO VOCALE OFFLINE (Android)
+
+INSTALLAZIONE
+1. Chiudere l'IDE e fare una copia del proprio progetto funzionante 1.0.8.
+2. Estrarre questo ZIP nella radice del progetto Flutter sovrascrivendo soltanto
+   i file omonimi; conservare assets/logo.png, assets/images, firma e configurazioni.
+   Il modello italiano e' incluso in android/app/src/main/assets: non rimuoverlo.
+3. Eseguire, dalla radice:
+     flutter pub get
+     flutter test test/voice_activity_parser_test.dart
+     flutter analyze
+     flutter build apk --release
+   Oppure usare il proprio consueto script di build.
+   Alla prima compilazione Gradle scarica le dipendenze gratuite Vosk e JNA
+   da Maven Central. Nessun download o collegamento e' necessario SUL TELEFONO.
+4. Installare l'APK sopra la versione precedente usando la stessa firma.
+   Il database e il suo schema non vengono cambiati. Non disinstallare l'app.
+
+FUNZIONAMENTO
+Nuova Scadenza > Inserisci con la voce > concedere accesso al microfono.
+Attendere "Sto ascoltando...", parlare, premere Termina (massimo 45 secondi).
+Esempi:
+- Ricordami di pagare la bolletta domani alle nove e trenta.
+- Riunione il quindici gennaio alle diciotto e trenta.
+- Pagare bolletta domani alle nove categoria Casa 75 euro.
+- Visita medica tra tre giorni alle dieci.
+- Appuntamento lunedi alle tre di pomeriggio.
+Il testo trascritto e' modificabile. Per salvare direttamente devono essere
+identificati titolo, data e orario validi; eventuali ambiguita' bloccano
+"Conferma e salva". Selezionare "Modifica campi" e completare manualmente.
+"Annulla" non salva e non interviene sul database.
+Categoria e importo sono opzionali; la categoria deve esistere.
+Le impostazioni preesistenti di notifica, ripetizione, note e allegati
+restano invariate e sono mostrate nel riepilogo. La voce non configura
+ricorrenze, note o sveglie in questa prima versione.
+
+OFFLINE E LICENZE
+Vosk Android 0.3.75, JNA 5.18.1, modello vosk-model-small-it-0.22.
+Fonte: https://alphacephei.com/vosk/models
+Licenza Vosk e modello: Apache 2.0; JNA: LGPL 2.1 / Apache 2.0.
+SHA256 archivio modello:
+9ec65e75861d1c6c2e457cccd932705340dcdf233f5b239f00733b4de0bf3267
+Il modello da 48 MB e' incluso nell'APK, viene estratto localmente al primo uso
+(circa 91 MB di file estratti). L'audio viene elaborato in memoria e non viene
+salvato o inviato in rete. Il primo avvio del motore puo' richiedere alcuni secondi.
+Il pulsante e' disponibile solo su Android, coerentemente con lo sviluppo APK.
+
+COLLAUDO CONSIGLIATO SUL TELEFONO
+- Attivare modalita' aereo PRIMA del primo utilizzo della voce.
+- Verificare permesso microfono negato e poi concesso.
+- Dettare un'attivita' completa, annullarla e verificare che non compaia.
+- Ripetere confermando; verificare messaggio di successo, dashboard, calendario.
+- Provare dati incompleti, ambigui e correzione manuale; niente salvataggio automatico.
+- Verificare che gli avvisi continuino a funzionare e che non ci siano duplicati.
+- Provare la registrazione con schermo bloccato o dopo aver lasciato l'app:
+  la dettatura deve essere annullata; non viene effettuata in background.
+- Verificare l'APK release su un dispositivo Android con pagine di memoria a 16 KB.
+
+LIMITI
+Il riconoscimento e' locale e non e' infallibile; il parser a regole non
+comprende tutte le frasi del linguaggio naturale. Controllare il riepilogo.
+La compilazione Flutter/Android e la prova microfono su un telefono non sono
+state eseguite nell'ambiente di preparazione del pacchetto.
+
+Verificato con Dart SDK 3.14.5: analisi del parser senza errori; 13 controlli
+funzionali del parser superati. Archivio modello verificato (CRC e SHA256).

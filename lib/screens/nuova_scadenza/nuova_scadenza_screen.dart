@@ -1,3 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import '../../services/voice/voice_activity_parser.dart';
+import '../../services/activities/activity_image_selector.dart';
+import '../../services/assets/asset_image_catalog.dart';
+import '../../services/voice/voice_confirmation.dart';
+import '../../widgets/attivita/offline_voice_dialog.dart';
 import '../../widgets/attivita/attivita_basic_fields.dart';
 import '../../widgets/attivita/attivita_alarm_section.dart';
 import '../../widgets/attivita/attivita_attachments_section.dart';
@@ -16,6 +26,7 @@ import '../../widgets/common/oneapp_top_header.dart';
 
 part 'new_activity_layout.dart';
 part 'new_activity_persistence.dart';
+part 'new_activity_voice.dart';
 
 class _OccorrenzaOption {
   final String id;
@@ -71,6 +82,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   String _selectedOccorrenzaId = '6_mesi';
 
   bool _savingActivity = false;
+  bool _voiceBusy = false;
   bool _ripetizioneAperta = false;
   bool _allegatiAperti = false;
   bool _importoAperto = false;
@@ -147,10 +159,20 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
         if (!mounted) return;
         setState(() {
           _imagePath = path;
-          if (path != null) _iconaPersonalizzataUtente = true;
+          // A manual selection or removal must both be respected.
+          _iconaPersonalizzataUtente = true;
         });
       },
     ).show(context);
+  }
+
+  Future<List<String>> _loadSystemActivityImages() async {
+    try {
+      return await AssetImageCatalog.load();
+    } catch (_) {
+      // If the device catalog is unavailable, retain the current image.
+      return const [];
+    }
   }
 
   Future<void> _scegliAllegato({int? replaceIndex}) async {
@@ -191,8 +213,10 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   int _calcolaNumeroOccorrenze();
 
   Future<void> _salva();
+  Future<void> _dettaAttivita();
 }
 
 class _NuovaScadenzaScreenState extends _NewActivityStateBase
     with _NewActivityLayout,
-        _NewActivityPersistence {}
+        _NewActivityPersistence,
+        _NewActivityVoice {}

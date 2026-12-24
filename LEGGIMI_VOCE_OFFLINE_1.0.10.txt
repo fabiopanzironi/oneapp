@@ -1,0 +1,48 @@
+AINAPP 1.0.10+11 — FINE AUTOMATICA DELLA DETTATURA DOPO 5 SECONDI
+
+Aggiornamento incrementale per il progetto gia' aggiornato alla 1.0.9.
+Fare una copia di sicurezza, quindi estrarre lo ZIP nella radice del progetto
+Flutter mantenendo i percorsi e sovrascrivendo i file omonimi.
+Il modello Vosk italiano e' quello gia' presente nella 1.0.9: non rimuoverlo.
+Non sono inclusi APK, credenziali, firme o configurazioni locali.
+La grafica vocale gia' presente nell'ultima copia di lavoro (microfono accanto
+al titolo, pannelli inferiori e indicatore del livello audio) e' inclusa.
+
+Compilazione:
+  flutter pub get
+  flutter test test/voice_activity_parser_test.dart
+  flutter build apk --release
+Installare l'APK sopra la versione precedente con la stessa firma.
+Non disinstallare l'app. Nessuna modifica al database.
+
+FLUSSO
+- Toccare il microfono, attendere "Sto ascoltando...", quindi parlare.
+- I 5 secondi iniziano dall'ascolto effettivo, non dal caricamento del modello.
+- Una pausa piu' breve non termina la registrazione; riprendendo a parlare
+  si azzera il conteggio del silenzio.
+- Dopo 5 secondi consecutivi di silenzio rilevato, la registrazione termina,
+  appare "Interpretazione in corso..." e il testo passa al riepilogo.
+- "Termina registrazione" rimane disponibile per chiudere prima.
+- Il limite di sicurezza di 45 secondi resta invariato.
+- Si inserisce un'attivita' soltanto dopo "Conferma e salva" e se i campi
+  obbligatori sono validi; nessun inserimento con "Annulla" o senza testo.
+- Tutto il riconoscimento resta offline.
+
+COLLAUDO SU ANDROID
+1. Dettare "Pagare la bolletta domani alle nove e trenta" e attendere senza
+   toccare lo schermo: dopo cinque secondi di silenzio compare il riepilogo.
+2. Fare una pausa di 3 secondi a meta' frase e riprendere: deve continuare.
+3. Confermare, verificare l'attivita' nel calendario; ripetere annullando.
+4. Provare 5 secondi senza parlare: nessuna attivita' deve essere proposta.
+5. Provare sia in ambiente tranquillo sia con rumori di fondo; il rilevatore
+   usa una soglia di livello PCM (0.008 RMS) e potrebbe richiedere regolazione
+   in ambienti rumorosi o con voce particolarmente bassa.
+6. Verificare anche la chiusura manuale e l'annullamento durante l'ascolto.
+
+VERIFICHE
+13 controlli del parser eseguiti con Dart e superati.
+Test nativo isolato predisposto (tools/voice_silence_test.kt), non eseguito:
+  kotlinc android/app/src/main/kotlin/com/oneapp/one_app/VoiceSilenceDetector.kt tools/voice_silence_test.kt -include-runtime -d voice-test.jar
+  java -jar voice-test.jar
+Flutter/Android SDK e compilatore Kotlin non disponibili nell'ambiente:
+APK e comportamento del microfono non ancora verificati su dispositivo.

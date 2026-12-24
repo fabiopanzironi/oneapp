@@ -8,7 +8,8 @@ mixin _NewActivityLayout on _NewActivityStateBase {
 
     final catItems = <String>{
       ..._categorie,
-      if (_categoria != null && _categoria!.trim().isNotEmpty) _categoria!.trim(),
+      if (_categoria != null && _categoria!.trim().isNotEmpty)
+        _categoria!.trim(),
     }.toList();
 
     return Scaffold(
@@ -24,6 +25,11 @@ mixin _NewActivityLayout on _NewActivityStateBase {
               imagePath: _imagePath,
               onImageTap: _mostraOpzioniImmagine,
               titleController: _titoloCtrl,
+              showVoiceInput:
+                  !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+              onVoiceInput: _savingActivity || _voiceBusy
+                  ? null
+                  : _dettaAttivita,
               dueDate: _dataScadenza,
               onDateChanged: (date) => setState(() => _dataScadenza = date),
               dueTime: _oraSveglia,
@@ -34,12 +40,15 @@ mixin _NewActivityLayout on _NewActivityStateBase {
               onManageCategories: _gestisciCategorie,
               onCategoryChanged: (v) async {
                 if (v == null) return;
-                final catIcon = await CategoryService.instance.getCategoryIcon(v);
+                final catIcon = await CategoryService.instance.getCategoryIcon(
+                  v,
+                );
                 if (!mounted) return;
                 setState(() {
                   _categoria = v;
                   if (!_iconaPersonalizzataUtente &&
-                      catIcon != null && catIcon.trim().isNotEmpty) {
+                      catIcon != null &&
+                      catIcon.trim().isNotEmpty) {
                     _imagePath = catIcon.trim();
                   }
                 });
@@ -47,54 +56,66 @@ mixin _NewActivityLayout on _NewActivityStateBase {
             ),
             AttivitaAlarmSection(
               isOpen: _ripetizioneAperta,
-              onToggle: () => setState(() => _ripetizioneAperta = !_ripetizioneAperta),
+              onToggle: () =>
+                  setState(() => _ripetizioneAperta = !_ripetizioneAperta),
               periodicity: _periodicita,
               onPeriodicityChanged: (v) => setState(() => _periodicita = v),
               advanceEnabled: _svegliaAnticipoAttiva,
-              onAdvanceChanged: (v) => setState(() => _svegliaAnticipoAttiva = v),
+              onAdvanceChanged: (v) =>
+                  setState(() => _svegliaAnticipoAttiva = v),
               advanceMinutes: _minutiAnticipoSveglia,
-              onAdvanceMinutesChanged: (v) => setState(() => _minutiAnticipoSveglia = v),
+              onAdvanceMinutesChanged: (v) =>
+                  setState(() => _minutiAnticipoSveglia = v),
               alarmEnabled: _svegliaAttiva,
               onAlarmChanged: (v) => setState(() => _svegliaAttiva = v),
               extraOptions: [
-                  if (isRicorrente) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: kAppAccentSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('Occorrenze ($totOccorrenzeCalcolate):'),
-                          DropdownButton<String>(
-                            value: _selectedOccorrenzaId,
-                            items: _occorrenzaOptions
-                                .map((o) => DropdownMenuItem(value: o.id, child: Text(o.label)))
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _selectedOccorrenzaId = v);
-                            },
-                          ),
-                        ],
-                      ),
+                if (isRicorrente) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: kAppAccentSoft,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                  ],
-                  const SizedBox(height: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Occorrenze ($totOccorrenzeCalcolate):'),
+                        DropdownButton<String>(
+                          value: _selectedOccorrenzaId,
+                          items: _occorrenzaOptions
+                              .map(
+                                (o) => DropdownMenuItem(
+                                  value: o.id,
+                                  child: Text(o.label),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null)
+                              setState(() => _selectedOccorrenzaId = v);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
               ],
             ),
             AttivitaAttachmentsSection(
               paths: _allegatiPaths,
               isOpen: _allegatiAperti,
-              onToggle: () => setState(() => _allegatiAperti = !_allegatiAperti),
+              onToggle: () =>
+                  setState(() => _allegatiAperti = !_allegatiAperti),
               onChoose: (index) => _scegliAllegato(replaceIndex: index),
-              onRemove: (index) => setState(() => _allegatiPaths.removeAt(index)),
+              onRemove: (index) =>
+                  setState(() => _allegatiPaths.removeAt(index)),
             ),
             ...buildAttivitaExtraFields(
               amountOpen: _importoAperto,
-              onAmountToggle: () => setState(() => _importoAperto = !_importoAperto),
+              onAmountToggle: () =>
+                  setState(() => _importoAperto = !_importoAperto),
               amountController: _importoCtrl,
               amountLabel: 'Importo (€) - opzionale',
               isIncome: _isEntrata,
@@ -112,9 +133,11 @@ mixin _NewActivityLayout on _NewActivityStateBase {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1565C0),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(26),
+                    ),
                   ),
-                  onPressed: _savingActivity ? null : _salva,
+                  onPressed: _savingActivity || _voiceBusy ? null : _salva,
                   icon: const Icon(Icons.check),
                   label: const Text(
                     'Salva scadenza',
