@@ -27,6 +27,19 @@ VoiceConfirmationAnswer interpretVoiceConfirmation(String? transcript) {
   return VoiceConfirmationAnswer.unknown;
 }
 
+String formatVoiceAdvance(int minutes) {
+  if (minutes == 10080) return '1 settimana prima';
+  if (minutes > 0 && minutes % 1440 == 0) {
+    final days = minutes ~/ 1440;
+    return days == 1 ? '1 giorno prima' : '$days giorni prima';
+  }
+  if (minutes > 0 && minutes % 60 == 0) {
+    final hours = minutes ~/ 60;
+    return hours == 1 ? '1 ora prima' : '$hours ore prima';
+  }
+  return minutes == 1 ? '1 minuto prima' : '$minutes minuti prima';
+}
+
 String buildVoiceActivitySummary(
   VoiceActivityDraft draft, {
   required String defaultCategory,
@@ -70,7 +83,10 @@ String buildVoiceActivitySummary(
     if (periodicity != 'Una tantum')
       'Ripetizione: $periodicity, $occurrences occorrenze.',
     'Sveglia ${alarm ? 'attiva' : 'disattivata'}.',
-    if (advance != null) 'Preavviso di $advance minuti.',
+    if (advance != null)
+      'Preavviso: ${formatVoiceAdvance(advance)}.'
+    else
+      'Preavviso disattivato.',
     if (hasNotes) 'Sono presenti note.',
     if (attachments > 0) 'Allegati: $attachments.',
   ];

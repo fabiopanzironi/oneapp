@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../services/voice/voice_activity_parser.dart';
+import '../../services/voice/voice_input_settings.dart';
 import '../../services/activities/activity_image_selector.dart';
 import '../../services/assets/asset_image_catalog.dart';
 import '../../services/voice/voice_confirmation.dart';
+import '../../services/voice/voice_category_selector.dart';
 import '../../widgets/attivita/offline_voice_dialog.dart';
 import '../../widgets/attivita/guided_voice_dialog.dart';
 import '../../widgets/attivita/attivita_basic_fields.dart';
@@ -18,6 +20,7 @@ import '../../widgets/attivita/attivita_image_picker.dart';
 import 'package:flutter/material.dart';
 import '../../app/app_colors.dart';
 import '../../models/scadenza.dart';
+import '../../models/monthly_weekday_recurrence.dart';
 import '../../services/notifications/alarm_service.dart';
 import '../../widgets/notifications/android_permissions_dialog.dart';
 import '../../services/attachments/allegato_attivita_helper.dart';
@@ -67,11 +70,12 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
 
   List<String> _categorie = [];
   String? _categoria;
+  bool _categoriaSceltaUtente = false;
   String _periodicita = 'Una tantum';
   bool _isEntrata = false;
   DateTime _dataScadenza = DateTime.now().add(const Duration(days: 7));
 
-  bool _svegliaAnticipoAttiva = true;
+  bool _svegliaAnticipoAttiva = false;
   int _minutiAnticipoSveglia = 1440;
 
   bool _svegliaAttiva = true;
@@ -128,6 +132,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
         setState(() {
           _categorie = cats;
           _categoria = created;
+          _categoriaSceltaUtente = true;
           if (!_iconaPersonalizzataUtente) {
             _imagePath = (catIcon != null && catIcon.isNotEmpty) ? catIcon : null;
           }
@@ -146,6 +151,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
           _categorie = cats;
           if (_categoria != null && !cats.contains(_categoria)) {
             _categoria = cats.isNotEmpty ? cats.first : null;
+            _categoriaSceltaUtente = false;
           }
         });
       },

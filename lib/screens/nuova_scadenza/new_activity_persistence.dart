@@ -26,6 +26,13 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
       return;
     }
 
+    final monthlyRule = MonthlyWeekdayRecurrence.fromLabel(_periodicita);
+    if (monthlyRule != null && !monthlyRule.matchesDate(_dataScadenza)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('La data non corrisponde a ${monthlyRule.label}. Modifica la data o la frequenza.'),
+      ));
+      return;
+    }
     setState(() => _savingActivity = true);
     try {
       final canSave = await confirmAndroidAlertPermissions(context, needsAlarm: _svegliaAttiva);
@@ -36,10 +43,14 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
           categoriaFinale = _categorie.first.trim();
         } else {
           categoriaFinale = 'Altro';
-          await CategoryService.instance.addCategory(categoriaFinale);
         }
       }
 
+      // If the category list is empty, the normal fallback "Altro" must
+      // actually be registered before saving the confirmed activity.
+      if (_categorie.isEmpty && categoriaFinale == 'Altro') {
+        await CategoryService.instance.addCategory(categoriaFinale);
+      }
       if (!mounted) return;
       // Apply the same automatic suggestion on manual insertion too. Check
       // again after the asynchronous reads to respect any manual choice.

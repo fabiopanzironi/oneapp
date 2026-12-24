@@ -1,0 +1,55 @@
+AINAPP 1.0.15+16 - Impostazioni e modalità vocali
+
+Base necessaria: Ainapp 1.0.14.
+Estrarre nella cartella C:\Applications\Ainapp\flutter_app,
+conservare tutte le sottocartelle e sovrascrivere i file esistenti.
+
+Dal menu in alto (ingranaggio) -> Impostazioni:
+- Sveglie e avvisi: tutte le impostazioni precedenti, permessi Android,
+  test notifica, canali, batteria, ripetizione e avviso sveglie multiple.
+- Inserimento vocale: scelta tra Guidato e Libero. Salva mantiene la
+  preferenza dopo la chiusura dell'app. Il default resta Guidato.
+
+GUIDATO: tre domande su titolo, data e orario; attesa iniziale 5 secondi,
+2 secondi di silenzio dopo la risposta. Riepilogo e conferma invariati.
+
+LIBERO: un solo vocale, dopo 5 secondi di silenzio termina e interpreta.
+Il registratore offline preesistente ha limite di 45 secondi, e il
+pulsante per terminare manualmente resta disponibile.
+
+Esempi:
+- Registra questa nuova attività per domani prenotare campo da tennis
+  alle sedici.
+- Pagare bolletta domani alle nove e trenta categoria Luce uscita di
+  75 euro con sveglia e preavviso di un'ora ogni mese per tre occorrenze
+  note contattare il fornitore.
+- Riunione domani alle dieci senza sveglia senza preavviso.
+
+Campi interpretati: titolo, data, ora, categoria esistente o dedotta,
+importo ed entrata/uscita, sveglia sonora, notifica anticipata,
+frequenza e occorrenze nelle opzioni già disponibili nell'app.
+Per dettare note, pronunciare "note" e il contenuto alla fine.
+Foto e allegati personali continuano a essere selezionati a mano.
+Il sistema propone l'immagine in assenza di una scelta utente.
+I comandi non riconosciuti o conflittuali richiedono controllo nei
+campi manuali e non consentono il salvataggio diretto dal riepilogo.
+
+Entrambe le modalità usano il medesimo riepilogo, categoria
+modificabile, conferma vocale sì/no, pulsante Conferma e salva.
+
+Nuove attività: notifica anticipata disattivata per impostazione iniziale,
+sveglia sonora attiva; le attività già esistenti non vengono modificate.
+Il riepilogo indica "Preavviso disattivato" oppure "1 giorno prima",
+"1 ora prima", "30 minuti prima", ecc.; non parla più di 1440 minuti.
+
+Verifica:
+  flutter pub get
+  flutter run --release
+
+Test logica:
+  dart tools/voice_free_smoke.dart
+  dart tools/voice_confirmation_smoke.dart
+
+Non ci sono nuove dipendenze o modifiche al motore audio nativo.
+Il test della logica Dart è stato eseguito; la build Flutter e il
+comportamento sul dispositivo Android richiedono verifica sul telefono.

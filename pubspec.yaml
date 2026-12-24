@@ -1,7 +1,7 @@
 name: ainapp
 description: Gestione scadenze, categorie, card fedelta e sincronizzazione locale.
 publish_to: 'none'
-version: 1.0.13+14
+version: 1.0.16+17
 
 environment:
   sdk: '>=3.2.0 <4.0.0'

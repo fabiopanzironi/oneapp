@@ -35,7 +35,10 @@ class AttivitaAlarmSection extends StatelessWidget {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: periodicitaAttivita.map((per) {
+                    children: [
+                      ...periodicitaAttivita,
+                      if (!periodicitaAttivita.contains(periodicity)) periodicity,
+                    ].map((per) {
                       final sel = periodicity == per;
                       return ChoiceChip(
                         label: Text(per),

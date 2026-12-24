@@ -1,4 +1,5 @@
 import '../../services/assets/asset_image_catalog.dart';
+import '../../services/voice/voice_input_settings.dart';
 import '../../widgets/attivita/stato_filter_bar.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -219,6 +220,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
   }
 
   Future<void> _apriDialogImpostazioniAvvisi();
+  Future<void> _apriImpostazioni();
 
   void _mostraToastEDialogSveglieMultiple(List<GruppoSveglieOrario> gruppiMultipli);
 

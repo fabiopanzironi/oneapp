@@ -320,7 +320,7 @@ class _OfflineVoiceDialogState extends State<_OfflineVoiceDialog> {
               const SizedBox(height: 26),
             ],
             Text(
-              _stopping ? 'Sto interpretando il testo riconosciuto.' : 'Parla ora. La registrazione termina dopo 5 secondi di silenzio.\nEs. “Pagare la bolletta domani alle nove e trenta”.',
+              _stopping ? 'Sto interpretando il testo riconosciuto.' : 'Parla ora. La registrazione termina dopo 5 secondi di silenzio.\nEs. “Pagare la bolletta domani alle nove e trenta, 75 euro, con sveglia e preavviso di un’ora”.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,

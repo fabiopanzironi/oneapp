@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/monthly_weekday_recurrence.dart';
 
 String formatAttivitaTime(TimeOfDay time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
@@ -7,6 +8,7 @@ double? parseAttivitaImporto(String text) =>
     double.tryParse(text.trim().replaceAll(',', '.'));
 
 int? mesiPerPeriodicita(String periodicita) {
+  if (MonthlyWeekdayRecurrence.fromLabel(periodicita) != null) return 1;
   switch (periodicita.toLowerCase()) {
     case 'mensile': return 1;
     case 'bimestrale': return 2;
@@ -26,6 +28,8 @@ DateTime aggiungiMesiClamped(DateTime base, int mesi) {
 }
 
 DateTime aggiungiPeriodo(DateTime base, String periodicita, int step) {
+  final rule = MonthlyWeekdayRecurrence.fromLabel(periodicita);
+  if (rule != null) return rule.occurrence(base, step);
   final mesi = mesiPerPeriodicita(periodicita);
   return step == 0 || mesi == null ? base : aggiungiMesiClamped(base, mesi * step);
 }

@@ -1,0 +1,54 @@
+AINAPP 1.0.16+17 — Aggiornamento cumulativo voce e calendario
+
+Questo pacchetto contiene tutti i sorgenti modificati dalle versioni
+vocali precedenti fino alla 1.0.16, compreso il selettore categorie
+mancante, il wizard aggiornato e le correzioni R8/JNA.
+Non è necessario estrarre le patch precedenti sopra questo pacchetto.
+Il modello Vosk già installato non viene sostituito (conservare
+android/app/src/main/assets/vosk-model-small-it-0.22.zip).
+Conservare il progetto esistente, le immagini e le chiavi di firma.
+
+1. Chiudere flutter run se è ancora aperto.
+2. Estrarre direttamente in C:\Applications\Ainapp\flutter_app,
+   sovrascrivendo TUTTI i file con lo stesso nome e mantenendo le
+   cartelle. Non estrarre dentro una sottocartella aggiuntiva.
+3. In PowerShell, nella cartella flutter_app:
+   flutter clean
+   flutter pub get
+   flutter run --release
+
+Controlli facoltativi:
+   Test-Path lib\services\voice\voice_category_selector.dart
+   Test-Path lib\models\monthly_weekday_recurrence.dart
+   Test-Path lib\widgets\attivita\guided_voice_dialog.dart
+   Test-Path android\app\src\main\assets\vosk-model-small-it-0.22.zip
+   Select-String -Path pubspec.yaml -Pattern '^version:'
+   I quattro Test-Path devono restituire True; versione 1.0.16+17.
+
+Novità del calendario in entrambi i modi vocali:
+- Dopodomani / dopo domani, fra o tra N giorni, fra o tra N settimane.
+- Lunedì della prossima settimana: usa una settimana di calendario
+  che inizia lunedì.
+- Tra quattro sabati: conta i sabati futuri, senza contare oggi.
+- Primo, secondo, terzo, quarto o ultimo giorno della settimana di
+  ogni mese: calcola il giorno preciso di ogni singolo mese.
+  Se l'orario della prima occorrenza è già passato, parte dal mese seguente.
+  Le occorrenze vengono create come nella modalità ricorrente attuale
+  (6 mesi di default, modificabili nel modulo).
+  Il riepilogo comunica la data iniziale, la regola e il numero di occorrenze.
+- Il nuovo tipo di frequenza resta memorizzato anche aprendo una
+  scheda già inserita. Le singole occorrenze restano modificabili.
+- Date ambigue o indicazioni non interpretabili non vengono confermate
+  automaticamente.
+
+Esempio con data di riferimento 24/12/2026:
+Dopodomani = 26/12/2026
+Tra tre giorni = 27/12/2026
+Lunedì della prossima settimana = 28/12/2026
+Tra quattro sabati = 16/01/2027
+Primo lunedì di ogni mese = 04/01/2027, 01/02/2027, 01/03/2027,
+05/04/2027, 03/05/2027, 07/06/2027 (6 occorrenze).
+
+I test della logica Dart sono stati eseguiti. La compilazione Android
+release deve essere verificata sul PC dell'utente. Gli avvisi Gradle
+Kotlin e Java del log non sono la causa dell'errore Dart riportato.

@@ -46,6 +46,7 @@ mixin _NewActivityLayout on _NewActivityStateBase {
                 if (!mounted) return;
                 setState(() {
                   _categoria = v;
+                  _categoriaSceltaUtente = true;
                   if (!_iconaPersonalizzataUtente &&
                       catIcon != null &&
                       catIcon.trim().isNotEmpty) {

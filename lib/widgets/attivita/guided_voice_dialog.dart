@@ -13,9 +13,11 @@ const _red = Color(0xFFC62828);
 Future<VoiceActivityDraft?> recordGuidedActivity(
   BuildContext context, {
   required DateTime reference,
+  List<String> categories = const [],
 }) => showVoiceBottomSheet<VoiceActivityDraft>(
   context: context,
-  builder: (_) => _GuidedVoiceDialog(reference: reference),
+  builder: (_) =>
+      _GuidedVoiceDialog(reference: reference, categories: categories),
 );
 
 /// The native model is retained only across the questions and final summary.
@@ -29,7 +31,8 @@ Future<void> releaseGuidedVoiceModel() async {
 
 class _GuidedVoiceDialog extends StatefulWidget {
   final DateTime reference;
-  const _GuidedVoiceDialog({required this.reference});
+  final List<String> categories;
+  const _GuidedVoiceDialog({required this.reference, required this.categories});
 
   @override
   State<_GuidedVoiceDialog> createState() => _GuidedVoiceDialogState();
@@ -44,7 +47,7 @@ class _GuidedVoiceDialogState extends State<_GuidedVoiceDialog> {
   static const _labels = ['Titolo', 'Data', 'Orario'];
   static const _examples = [
     'Campo da tennis',
-    'Domani o 15 gennaio',
+    'Dopodomani, tra tre giorni o il primo lunedì di ogni mese',
     '18:30 o sei e mezza di sera',
   ];
   final _answers = ['', '', ''];
@@ -68,6 +71,7 @@ class _GuidedVoiceDialogState extends State<_GuidedVoiceDialog> {
       dateAnswer: values[1],
       timeAnswer: values[2],
       now: widget.reference,
+      categories: widget.categories,
     );
   }
 

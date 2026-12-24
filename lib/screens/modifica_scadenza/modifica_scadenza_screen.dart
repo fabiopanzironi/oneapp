@@ -3,6 +3,7 @@ import '../../widgets/attivita/attivita_alarm_section.dart';
 import '../../widgets/attivita/attivita_attachments_section.dart';
 import '../../widgets/attivita/attivita_extra_fields.dart';
 import '../../models/attivita_form_options.dart';
+import '../../models/monthly_weekday_recurrence.dart';
 import '../../utils/attivita_form_utils.dart';
 import '../../widgets/attivita/attivita_image_picker.dart';
 import 'package:flutter/material.dart';
@@ -77,7 +78,9 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
     _noteCtrl = TextEditingController(text: s.note ?? '');
     _categoria = s.categoria;
     _periodicita =
-        periodicitaAttivita.contains(s.periodicita) ? s.periodicita : periodicitaAttivita.first;
+        (periodicitaAttivita.contains(s.periodicita) ||
+            MonthlyWeekdayRecurrence.fromLabel(s.periodicita) != null)
+          ? s.periodicita : periodicitaAttivita.first;
     _isEntrata = s.isEntrata;
     _dataScadenza = s.dataScadenza;
     _svegliaAnticipoAttiva = s.svegliaAnticipoAttiva;

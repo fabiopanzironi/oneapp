@@ -7,15 +7,59 @@ mixin _NewActivityVoice on _NewActivityStateBase {
     FocusScope.of(context).unfocus();
     setState(() => _voiceBusy = true);
     try {
+      final categories = await CategoryService.instance.getCategories();
+      if (!mounted) return;
       final reference = DateTime.now();
-      final guidedDraft = await recordGuidedActivity(
-        context,
-        reference: reference,
+      final mode = await VoiceInputSettings.getMode();
+      if (!mounted) return;
+      final VoiceActivityDraft? guidedDraft;
+      if (mode == VoiceInputMode.guided) {
+        guidedDraft = await recordGuidedActivity(
+          context,
+          reference: reference,
+          categories: categories,
+        );
+      } else {
+        final spoken = await recordOfflineActivity(context);
+        guidedDraft = spoken == null
+            ? null
+            : VoiceActivityParser.parseFree(
+                spoken,
+                now: reference,
+                categories: categories,
+              );
+      }
+      if (!mounted || guidedDraft == null) return;
+      final VoiceActivityDraft draftForReview = guidedDraft!;
+      final effectivePeriod = draftForReview.periodicity ?? _periodicita;
+      final effectiveOccurrence =
+          draftForReview.occurrenceId ?? _selectedOccorrenzaId;
+      final effectiveAlarm = draftForReview.alarm ?? _svegliaAttiva;
+      final effectiveAdvanceEnabled =
+          draftForReview.advanceEnabled ?? _svegliaAnticipoAttiva;
+      final effectiveAdvanceMinutes =
+          draftForReview.advanceMinutes ?? _minutiAnticipoSveglia;
+      final effectiveNotes = draftForReview.notes ?? _noteCtrl.text;
+      final opt = _occorrenzaOptions.firstWhere(
+        (o) => o.id == effectiveOccurrence,
+        orElse: () => _occorrenzaOptions[3],
       );
-      if (!mounted || guidedDraft == null || !guidedDraft.complete) return;
-      final categories = List<String>.of(_categorie);
-      final defaultCategory =
-          _categoria ?? (categories.isEmpty ? 'Altro' : categories.first);
+      final count =
+          (opt.mesiOrizzonte ?? 6) ~/
+          (mesiPerPeriodicita(effectivePeriod) ?? 1);
+      final effectiveOccurrences = effectivePeriod == 'Una tantum'
+          ? 1
+          : (opt.numeroFisso ?? (count < 1 ? 1 : count));
+      final defaultCategory = categories.contains(_categoria)
+          ? _categoria!
+          : (categories.isEmpty ? 'Altro' : categories.first);
+      final chosenCategory = VoiceCategorySelector.choose(
+        title: draftForReview.title,
+        categories: categories,
+        explicitCategory: draftForReview.category,
+        manuallySelectedCategory: _categoriaSceltaUtente ? _categoria : null,
+        currentCategory: _categoria,
+      );
       final systemImages = await _loadSystemActivityImages();
       final categoryImages = await CategoryService.instance.getAllCategoryIcons(
         categories: {...categories, defaultCategory},
@@ -24,7 +68,10 @@ mixin _NewActivityVoice on _NewActivityStateBase {
       final selected = await showVoiceBottomSheet<_VoiceReviewResult>(
         context: context,
         builder: (_) => _VoiceActivityReview(
-          guidedDraft: guidedDraft,
+          guidedDraft: draftForReview.withCategory(chosenCategory),
+          availableCategories: categories.isEmpty
+              ? const ['Altro']
+              : categories,
           defaultCategory: defaultCategory,
           systemImages: systemImages,
           categoryImages: categoryImages,
@@ -32,18 +79,23 @@ mixin _NewActivityVoice on _NewActivityStateBase {
           imageChosenByUser: _iconaPersonalizzataUtente,
           defaultAmount: parseAttivitaImporto(_importoCtrl.text),
           defaultIncome: _isEntrata,
-          periodicity: _periodicita,
-          occurrences: _calcolaNumeroOccorrenze(),
-          alarm: _svegliaAttiva,
-          advance: _svegliaAnticipoAttiva ? _minutiAnticipoSveglia : null,
-          notes: _noteCtrl.text,
+          periodicity: effectivePeriod,
+          occurrences: effectiveOccurrences,
+          alarm: effectiveAlarm,
+          advance: effectiveAdvanceEnabled ? effectiveAdvanceMinutes : null,
+          notes: effectiveNotes,
           attachments: _allegatiPaths.length,
         ),
       );
       if (!mounted || selected == null) return;
       final draft = selected.draft;
       final cat = draft.category;
+      final categoryWasExplicit =
+          selected.categoryEdited ||
+          (draftForReview.category != null && draftForReview.category == cat) ||
+          (_categoriaSceltaUtente && _categoria == cat);
       setState(() {
+        _categorie = List<String>.of(categories);
         if (draft.title.isNotEmpty) _titoloCtrl.text = draft.title;
         if (draft.date != null &&
             draft.date!.year >= 2020 &&
@@ -53,15 +105,43 @@ mixin _NewActivityVoice on _NewActivityStateBase {
         if (draft.hour != null && draft.minute != null) {
           _oraSveglia = TimeOfDay(hour: draft.hour!, minute: draft.minute!);
         }
-        if (cat != null) _categoria = cat;
+        if (cat != null) {
+          _categoria = cat;
+          _categoriaSceltaUtente = categoryWasExplicit;
+        }
         if (!_iconaPersonalizzataUtente) _imagePath = selected.imagePath;
         if (draft.amount != null) {
           _importoCtrl.text = draft.amount!.toStringAsFixed(2);
           _importoAperto = true;
         }
         if (draft.isIncome != null) _isEntrata = draft.isIncome!;
+        _periodicita = effectivePeriod;
+        _selectedOccorrenzaId = effectiveOccurrence;
+        _svegliaAttiva = effectiveAlarm;
+        _svegliaAnticipoAttiva = effectiveAdvanceEnabled;
+        _minutiAnticipoSveglia = effectiveAdvanceMinutes;
+        if (draft.notes != null) {
+          _noteCtrl.text = effectiveNotes;
+          _noteAperte = true;
+        }
+        if (!draft.complete ||
+            draft.periodicity != null ||
+            draft.alarm != null ||
+            draft.advanceEnabled != null) {
+          _ripetizioneAperta = true;
+        }
       });
-      if (selected.save && draft.complete) await _salva();
+      if (selected.save && draft.complete) {
+        await _salva();
+      } else if (!draft.complete && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Controlla e correggi i dati non riconosciuti prima di salvare.',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -78,11 +158,18 @@ class _VoiceReviewResult {
   final VoiceActivityDraft draft;
   final bool save;
   final String? imagePath;
-  const _VoiceReviewResult(this.draft, this.save, this.imagePath);
+  final bool categoryEdited;
+  const _VoiceReviewResult(
+    this.draft,
+    this.save,
+    this.imagePath,
+    this.categoryEdited,
+  );
 }
 
 class _VoiceActivityReview extends StatefulWidget {
   final VoiceActivityDraft guidedDraft;
+  final List<String> availableCategories;
   final String defaultCategory;
   final List<String> systemImages;
   final Map<String, String> categoryImages;
@@ -99,6 +186,7 @@ class _VoiceActivityReview extends StatefulWidget {
 
   const _VoiceActivityReview({
     required this.guidedDraft,
+    required this.availableCategories,
     required this.defaultCategory,
     required this.systemImages,
     required this.categoryImages,
@@ -126,8 +214,43 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
   bool _closingReview = false;
   int _confirmationGeneration = 0;
   String _voiceStatus = 'Preparazione del riepilogo vocale…';
+  late String _reviewCategory =
+      widget.guidedDraft.category ?? widget.defaultCategory;
+  bool _changingCategory = false;
+  bool _categoryEdited = false;
 
-  VoiceActivityDraft _currentDraft() => widget.guidedDraft;
+  VoiceActivityDraft _currentDraft() =>
+      widget.guidedDraft.withCategory(_reviewCategory);
+
+  Future<void> _changeReviewCategory(String? value) async {
+    if (value == null ||
+        value == _reviewCategory ||
+        _closingReview ||
+        _changingCategory)
+      return;
+    final wasConfirming = _confirming;
+    final generation = ++_confirmationGeneration;
+    setState(() {
+      _reviewCategory = value;
+      _categoryEdited = true;
+      _changingCategory = true;
+      _voiceStatus = 'Categoria aggiornata. Riepilogo in preparazione…';
+    });
+    if (wasConfirming) {
+      try {
+        await _confirmationChannel.invokeMethod<void>('cancel');
+      } on PlatformException {
+        // The old answer has already been invalidated.
+      } on MissingPluginException {}
+    }
+    if (!mounted || _closingReview || generation != _confirmationGeneration)
+      return;
+    setState(() {
+      _confirming = false;
+      _changingCategory = false;
+    });
+    unawaited(_startVoiceConfirmation());
+  }
 
   String? _imageForDraft(VoiceActivityDraft draft) {
     final category = draft.category ?? widget.defaultCategory;
@@ -145,13 +268,14 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
   }
 
   _VoiceReviewResult _reviewResult(VoiceActivityDraft draft, bool save) =>
-      _VoiceReviewResult(draft, save, _imageForDraft(draft));
+      _VoiceReviewResult(draft, save, _imageForDraft(draft), _categoryEdited);
 
   @override
   void initState() {
     super.initState();
     _confirmationChannel.setMethodCallHandler((call) async {
-      if (!mounted || !_confirming || _closingReview) return;
+      if (!mounted || !_confirming || _closingReview || _changingCategory)
+        return;
       final status = switch (call.method) {
         'speaking' => 'Sto leggendo il riepilogo…',
         'listening' => 'Sto ascoltando. Rispondi sì oppure no.',
@@ -179,7 +303,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
   );
 
   Future<void> _startVoiceConfirmation() async {
-    if (_confirming || _closingReview || !mounted) return;
+    if (_confirming || _closingReview || _changingCategory || !mounted) return;
     FocusScope.of(context).unfocus();
     final draft = _currentDraft();
     final generation = ++_confirmationGeneration;
@@ -251,7 +375,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
   }
 
   Future<void> _interruptVoiceConfirmation() async {
-    if (!_confirming || _closingReview) return;
+    if (!_confirming || _closingReview || _changingCategory) return;
     final generation = ++_confirmationGeneration;
     setState(() => _voiceStatus = 'Interruzione in corso…');
     try {
@@ -345,9 +469,32 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
               TimeOfDay(hour: draft.hour!, minute: draft.minute!),
             ),
     );
-    final categoryField = field(
-      'Categoria',
-      draft.category ?? widget.defaultCategory,
+    final categoryField = DropdownButtonFormField<String>(
+      key: const ValueKey('voice-review-category'),
+      initialValue: _reviewCategory,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Categoria',
+        border: OutlineInputBorder(),
+        isDense: true,
+      ),
+      items: widget.availableCategories
+          .toSet()
+          .map(
+            (category) => DropdownMenuItem<String>(
+              value: category,
+              child: Text(category, overflow: TextOverflow.ellipsis),
+            ),
+          )
+          .toList(),
+      // A spoken yes must not close the review while the category menu
+      // is open. Changing the selection starts a fresh spoken summary.
+      onTap: () {
+        if (_confirming) unawaited(_interruptVoiceConfirmation());
+      },
+      onChanged: _closingReview || _changingCategory
+          ? null
+          : _changeReviewCategory,
     );
     final amountField = field(
       'Importo',
@@ -374,19 +521,6 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
         );
       },
     );
-
-    String advanceLabel(int? minutes) {
-      if (minutes == null) return 'Disattivato';
-      if (minutes % 1440 == 0) {
-        final days = minutes ~/ 1440;
-        return days == 1 ? '1 giorno' : '$days giorni';
-      }
-      if (minutes % 60 == 0) {
-        final hours = minutes ~/ 60;
-        return hours == 1 ? '1 ora' : '$hours ore';
-      }
-      return '$minutes min';
-    }
 
     final cancel = OutlinedButton(
       onPressed: _closingReview ? null : () => _finishReview(null),
@@ -446,7 +580,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
                   tooltip: _confirming
                       ? 'Interrompi conferma vocale'
                       : 'Ripeti riepilogo vocale',
-                  onPressed: _closingReview
+                  onPressed: _closingReview || _changingCategory
                       ? null
                       : (_confirming
                             ? _interruptVoiceConfirmation
@@ -506,7 +640,9 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
           ),
           const SizedBox(height: 14),
           pair(dateField, timeField),
-          const SizedBox(height: 16),
+          const SizedBox(height: 13),
+          categoryField,
+          const SizedBox(height: 12),
           FilledButton.icon(
             key: const ValueKey('voice-confirm-save'),
             onPressed: !_closingReview && draft.complete
@@ -524,7 +660,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
             ),
           ),
           const SizedBox(height: 13),
-          pair(categoryField, amountField),
+          amountField,
           const SizedBox(height: 10),
           const Divider(color: Color(0xFFE6E9ED)),
           const SizedBox(height: 5),
@@ -533,7 +669,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
             style: const TextStyle(fontSize: 13, color: muted, height: 1.4),
           ),
           Text(
-            'Sveglia: ${widget.alarm ? 'Attiva' : 'Disattivata'} · Preavviso: ${advanceLabel(widget.advance)}',
+            'Sveglia: ${widget.alarm ? 'Attiva' : 'Disattivata'} · Preavviso: ${widget.advance == null ? 'Disattivato' : formatVoiceAdvance(widget.advance!)}',
             style: const TextStyle(fontSize: 13, color: muted, height: 1.4),
           ),
           if (widget.notes.trim().isNotEmpty)
@@ -566,7 +702,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
                       ),
                     ),
                   const Text(
-                    'Correggi il testo o completa i campi manualmente.',
+                    'Usa Modifica campi per controllare e completare i dati.',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                 ],

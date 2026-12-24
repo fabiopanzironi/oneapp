@@ -66,7 +66,7 @@ void main() {
     'Categoria: Casa',
     '75,00 euro',
     'Sveglia attiva',
-    'Preavviso di 15 minuti',
+    'Preavviso: 15 minuti prima',
     'Confermi l’inserimento? Rispondi sì oppure no.',
   ]) {
     check(spoken.contains(part), 'summary: $part');

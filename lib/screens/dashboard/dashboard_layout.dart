@@ -190,7 +190,7 @@ mixin _DashboardLayout on _DashboardStateBase {
               if (value == 'database') {
                 widget.onOpenSync();
               } else if (value == 'impostazioni_avvisi') {
-                await _apriDialogImpostazioniAvvisi();
+                await _apriImpostazioni();
               } else if (value == 'account') {
                 final updated = await showAccountSettingsDialog(context);
                 if (!mounted || !context.mounted) return;
@@ -221,8 +221,8 @@ mixin _DashboardLayout on _DashboardStateBase {
                   child: ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.alarm, color: kAppPrimary),
-                    title: Text('Impostazioni sveglie'),
+                    leading: Icon(Icons.settings_outlined, color: kAppPrimary),
+                    title: Text('Impostazioni'),
                   ),
                 ),
                 PopupMenuItem<String>(

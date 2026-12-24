@@ -1,3 +1,5 @@
+import '../../models/monthly_weekday_recurrence.dart';
+
 /// Conservative, entirely local Italian command interpreter.
 class VoiceActivityDraft {
   final String title;
@@ -7,6 +9,12 @@ class VoiceActivityDraft {
   final String? category;
   final double? amount;
   final bool? isIncome;
+  final bool? alarm;
+  final bool? advanceEnabled;
+  final int? advanceMinutes;
+  final String? periodicity;
+  final String? occurrenceId;
+  final String? notes;
   final List<String> issues;
   const VoiceActivityDraft({
     required this.title,
@@ -16,8 +24,31 @@ class VoiceActivityDraft {
     this.category,
     this.amount,
     this.isIncome,
+    this.alarm,
+    this.advanceEnabled,
+    this.advanceMinutes,
+    this.periodicity,
+    this.occurrenceId,
+    this.notes,
     required this.issues,
   });
+  VoiceActivityDraft withCategory(String value) => VoiceActivityDraft(
+    title: title,
+    date: date,
+    hour: hour,
+    minute: minute,
+    category: value,
+    amount: amount,
+    isIncome: isIncome,
+    alarm: alarm,
+    advanceEnabled: advanceEnabled,
+    advanceMinutes: advanceMinutes,
+    periodicity: periodicity,
+    occurrenceId: occurrenceId,
+    notes: notes,
+    issues: issues,
+  );
+
   bool get complete =>
       title.isNotEmpty &&
       date != null &&
@@ -111,6 +142,19 @@ class VoiceActivityParser {
       .replaceAll('ì', 'i')
       .replaceAll('ò', 'o')
       .replaceAll('ù', 'u');
+  // Longer expressions must be consumed before individual weekday tokens.
+  static final _monthlyWeekdayPattern =
+      r'\b(?:(?:il|la)\s+)?(prim[oa]|second[oa]|terz[oa]|quart[oa]|ultim[oa])\s+(' +
+      _weekdays.join('|') +
+      r')\s+(?:di\s+ogni\s+mese|ogni\s+mese|del\s+mese\s+(?:ogni mese|tutti i mesi)|di\s+tutti\s+i\s+mesi)\b';
+  static int _ordinal(String word) {
+    if (word.startsWith('prim')) return 1;
+    if (word.startsWith('second')) return 2;
+    if (word.startsWith('terz')) return 3;
+    if (word.startsWith('quart')) return 4;
+    return -1;
+  }
+
   static int? _number(String? s) =>
       s == null ? null : int.tryParse(s) ?? _numbers[s];
   static final _num = r'(?:\d{1,7}|' + _numbers.keys.join('|') + ')';
@@ -119,7 +163,11 @@ class VoiceActivityParser {
 
   /// Guided entry keeps each answer in its own field rather than joining
   /// questions and answers into one free-form sentence.
-  static String guidedTitle(String answer, {required DateTime now}) {
+  static String guidedTitle(
+    String answer, {
+    required DateTime now,
+    List<String> categories = const [],
+  }) {
     final rawTitle = answer.trim().replaceFirst(
       RegExp(
         r"^(?:(?:il\s+)?titolo\s+(?:e|è)\s+|titolo\s*:\s*)",
@@ -127,7 +175,7 @@ class VoiceActivityParser {
       ),
       '',
     );
-    final cleaned = parse(rawTitle, now: now, categories: const []).title;
+    final cleaned = parse(rawTitle, now: now, categories: categories).title;
     if (RegExp(
           r'^non\s+(creare|salvare|inserire|aggiungere|registrare)',
           caseSensitive: false,
@@ -156,7 +204,10 @@ class VoiceActivityParser {
     return _capital(subject);
   }
 
-  static DateTime? guidedDate(String answer, {required DateTime now}) {
+  static VoiceActivityDraft? _guidedDateDraft(
+    String answer, {
+    required DateTime now,
+  }) {
     if (RegExp(r'\b(?:non|oppure)\b').hasMatch(_fold(answer))) return null;
     final parsed = parse(
       'Attività ${answer.trim()}',
@@ -165,15 +216,38 @@ class VoiceActivityParser {
     );
     final date = parsed.date;
     final today = DateTime(now.year, now.month, now.day);
+    // Date-only answers must not silently ignore unrecognised qualifiers.
+    final remainder = _fold(parsed.title)
+        .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+        .trim();
+    final words = remainder.split(RegExp(r'\s+'));
     if (date == null ||
         date.isBefore(today) ||
         parsed.issues.any(
           (issue) => issue != 'Manca un orario riconoscibile.',
+        ) ||
+        words.any(
+          (word) => !const {
+            'attivita',
+            'per',
+            'il',
+            'la',
+            'di',
+            'del',
+            'della',
+            'direi',
+            'va',
+            'bene',
+            'grazie',
+          }.contains(word),
         )) {
       return null;
     }
-    return date;
+    return parsed;
   }
+
+  static DateTime? guidedDate(String answer, {required DateTime now}) =>
+      _guidedDateDraft(answer, now: now)?.date;
 
   static (int, int)? guidedTime(String answer) {
     final input = _fold(answer.trim())
@@ -213,13 +287,27 @@ class VoiceActivityParser {
     required String dateAnswer,
     required String timeAnswer,
     required DateTime now,
+    List<String> categories = const [],
   }) {
-    final title = guidedTitle(titleAnswer, now: now);
-    final date = guidedDate(dateAnswer, now: now);
+    final title = guidedTitle(titleAnswer, now: now, categories: categories);
+    final explicit = parse(titleAnswer, now: now, categories: categories);
+    final category = explicit.issues.contains('Più categorie indicate.')
+        ? null
+        : explicit.category;
+    final dateDraft = _guidedDateDraft(dateAnswer, now: now);
+    var date = dateDraft?.date;
     final time = guidedTime(timeAnswer);
+    final recurring = MonthlyWeekdayRecurrence.fromLabel(
+      dateDraft?.periodicity,
+    );
+    if (recurring != null && date != null && time != null) {
+      date = recurring.nextOnOrAfter(now, hour: time.$1, minute: time.$2);
+      date = DateTime(date.year, date.month, date.day);
+    }
     final issues = <String>[
       if (title.isEmpty) 'Manca il titolo.',
       if (date == null) 'Data non riconosciuta o già trascorsa.',
+      if (date != null && date.year > 2040) 'Data fuori intervallo.',
       if (time == null) 'Orario non riconosciuto o non valido.',
       if (date != null &&
           time != null &&
@@ -237,7 +325,222 @@ class VoiceActivityParser {
       date: date,
       hour: time?.$1,
       minute: time?.$2,
+      category: category,
+      periodicity: dateDraft?.periodicity,
       issues: issues,
+    );
+  }
+
+  /// Free dictation adds the supported activity settings to the conservative
+  /// title/date/time/category/amount interpreter. Unclear commands are flagged
+  /// instead of silently turning into a title or saving the wrong settings.
+  static VoiceActivityDraft parseFree(
+    String input, {
+    required DateTime now,
+    required List<String> categories,
+  }) {
+    var text = input.trim();
+    final issues = <String>[
+      if (RegExp(
+        r'\bquint[oa]\s+(?:lunedi|martedi|mercoledi|giovedi|venerdi|sabato|domenica)\s+(?:di\s+)?ogni\s+mese\b',
+      ).hasMatch(_fold(text)))
+        'La quinta occorrenza del mese non è disponibile.',
+    ];
+    bool? alarm, advance;
+    int? advanceMinutes;
+    String? periodicity, occurrenceId, notes;
+    void extract(String pattern, void Function(RegExpMatch) onMatch) {
+      final folded = _fold(text);
+      final protected = RegExp(_monthlyWeekdayPattern)
+          .allMatches(folded)
+          .toList();
+      final matches = RegExp(pattern)
+          .allMatches(folded)
+          .where(
+            (m) => !protected.any((p) => m.start < p.end && p.start < m.end),
+          )
+          .toList();
+      for (final m in matches) {
+        onMatch(m);
+      }
+      for (final m in matches.reversed) {
+        text = text.replaceRange(m.start, m.end, ' ');
+      }
+    }
+
+    // Notes are an explicitly marked final free-text field.
+    final note = RegExp(r'\b(?:note|nota)(?:\s*[:=]\s*|\s+)(.+)$')
+        .firstMatch(_fold(text));
+    if (note != null) {
+      notes = text.substring(note.end - note[1]!.length, note.end).trim();
+      text = text.substring(0, note.start);
+    }
+    text = text.replaceAll(
+      RegExp(r"\bun['’]ora\b", caseSensitive: false),
+      'una ora',
+    );
+    void setAlarm(bool value) {
+      if (alarm != null && alarm != value)
+        issues.add('Indicazioni contrastanti per la sveglia.');
+      alarm = value;
+    }
+
+    void setAdvance(bool value, [int? minutes]) {
+      if ((advance != null && advance != value) ||
+          (advanceMinutes != null &&
+              minutes != null &&
+              advanceMinutes != minutes)) {
+        issues.add('Indicazioni contrastanti per il preavviso.');
+      }
+      advance = value;
+      if (minutes != null) advanceMinutes = minutes;
+    }
+
+    extract(
+      r'\b(?:senza\s+(?:la\s+|una\s+)?sveglia(?:\s+sonora)?|(?:disattiva|non attivare)\s+(?:la\s+)?sveglia|sveglia(?:\s+sonora)?\s+disattivat[ao])\b',
+      (_) => setAlarm(false),
+    );
+    extract(
+      r'\b(?:con\s+(?:la\s+|una\s+)?sveglia(?:\s+sonora)?|attiva\s+(?:la\s+)?sveglia|sveglia(?:\s+sonora)?\s+attiv[ao])\b',
+      (_) => setAlarm(true),
+    );
+    extract(
+      r'\b(?:senza\s+(?:preavviso|notific[ae](?:\s+anticipat[ae])?)|(?:disattiva|non attivare)\s+(?:il\s+|la\s+)?(?:preavviso|notifica anticipata)|(?:preavviso|notifica anticipata)\s+disattivat[ao])\b',
+      (_) => setAdvance(false),
+    );
+    extract(
+      r'\b(?:(?:con\s+(?:un\s+|una\s+)?)?(?:preavviso|anticipo|notifica(?:\s+anticipata)?|avvisami|ricordamelo)(?:\s+di)?\s+)(mezz[ao]\s+ora|(?:' +
+          _num +
+          r')\s+(?:minut[oi]|or[ae]|giorn[oi]|settiman[ae]))(?:\s+(?:prima|di anticipo))?\b',
+      (m) {
+        final parts = m[1]!.split(RegExp(r'\s+'));
+        final n = _number(parts.first);
+        final unit = parts.last;
+        final minutes = parts.first.startsWith('mezz')
+            ? 30
+            : n == null
+            ? 0
+            : n *
+                  (unit.startsWith('minut')
+                      ? 1
+                      : unit.startsWith('or')
+                      ? 60
+                      : unit.startsWith('giorn')
+                      ? 1440
+                      : 10080);
+        if (!const {15, 30, 60, 180, 1440, 2880, 10080}.contains(minutes)) {
+          issues.add(
+            'Preavviso non disponibile: scegli un anticipo previsto dall’app.',
+          );
+        } else {
+          setAdvance(true, minutes);
+        }
+      },
+    );
+    extract(
+      r'\b(?:attiva\s+(?:il\s+|la\s+)?(?:preavviso|notifica anticipata)|(?:preavviso|notifica anticipata)\s+attiv[ao])\b',
+      (_) => setAdvance(true),
+    );
+    void setPeriod(String value) {
+      if (periodicity != null && periodicity != value)
+        issues.add('Più frequenze indicate.');
+      periodicity = value;
+    }
+
+    extract(
+      r'\b(?:una\s+tantum|non\s+ricorrente|senza\s+ripetizione)\b',
+      (_) => setPeriod('Una tantum'),
+    );
+    extract(
+      r'\b(?:(?:ripeti|ripetizione|frequenza|ricorrente)(?:\s+con frequenza)?\s+)?(mensile|bimestrale|trimestrale|quadrimestrale|annuale)\b',
+      (m) => setPeriod(_capital(m[1]!)),
+    );
+    extract(
+      r'\b(?:ripeti\s+)?ogni\s+(mese|anno|due mesi|tre mesi|quattro mesi|2 mesi|3 mesi|4 mesi)\b',
+      (m) {
+        final value = m[1]!;
+        setPeriod(
+          value == 'mese'
+              ? 'Mensile'
+              : value == 'anno'
+              ? 'Annuale'
+              : value == 'due mesi' || value == '2 mesi'
+              ? 'Bimestrale'
+              : value == 'tre mesi' || value == '3 mesi'
+              ? 'Trimestrale'
+              : 'Quadrimestrale',
+        );
+      },
+    );
+    extract(r'\b(?:per\s+)?(' + _num + r')\s+(?:occorrenze|volte)\b', (m) {
+      final n = _number(m[1]);
+      if (n != 2 && n != 3 && n != 4) {
+        issues.add('Numero di occorrenze non disponibile: scegli 2, 3 o 4.');
+      } else {
+        if (occurrenceId != null && occurrenceId != '$n')
+          issues.add('Più durate di ripetizione indicate.');
+        occurrenceId = '$n';
+      }
+    });
+    extract(r'\bper\s+(sei mesi|6 mesi|un anno|1 anno|cinque anni|5 anni)\b', (
+      m,
+    ) {
+      final value = m[1]!;
+      final id = value.endsWith('mesi')
+          ? '6_mesi'
+          : value.endsWith('anni')
+          ? '5_anni'
+          : '1_anno';
+      if (occurrenceId != null && occurrenceId != id)
+        issues.add('Più durate di ripetizione indicate.');
+      occurrenceId = id;
+    });
+    // Remove a connector left after extracting the final option, not action verbs.
+    text = text.replaceAll(RegExp(r'\b(?:con|e|per)\s*[,.;]*\s*$'), '').trim();
+    final base = parse(text, now: now, categories: categories);
+    if (base.periodicity != null) {
+      if (periodicity != null && periodicity != base.periodicity) {
+        issues.add('Più frequenze indicate.');
+      }
+      periodicity = base.periodicity;
+    }
+    if (occurrenceId != null &&
+        (periodicity == null || periodicity == 'Una tantum')) {
+      issues.add('Indica una frequenza per la ripetizione.');
+    }
+    final title = base.title
+        .replaceFirst(
+          RegExp(
+            r'^(?:prenotare|prenenotare|prenota|prenotazione)(?:\s+(?:il|la|un|una|del|della))?\s+',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .replaceAll(RegExp(r'\b(?:per|con|e)\s*[,.;]*\s*$'), '')
+        .replaceAll(RegExp(r'[\s,.;:-]+$'), '')
+        .trim();
+    return VoiceActivityDraft(
+      title: _capital(title),
+      date: base.date,
+      hour: base.hour,
+      minute: base.minute,
+      category: base.category,
+      amount: base.amount,
+      isIncome: base.isIncome,
+      alarm: alarm,
+      advanceEnabled: advance,
+      advanceMinutes: advanceMinutes,
+      periodicity: periodicity,
+      occurrenceId: occurrenceId,
+      notes: notes,
+      issues: [
+        ...base.issues,
+        ...issues,
+        if (RegExp(
+          r'^non\s+(?:registrare|registrar[el]o|registra|crea|salva|inserisci|aggiungi)\b',
+        ).hasMatch(_fold(input.trim())))
+          'La frase sembra negare l’inserimento.',
+      ],
     );
   }
 
@@ -332,8 +635,97 @@ class VoiceActivityParser {
       }
       mark(m);
     }
+    MonthlyWeekdayRecurrence? monthlyWeekday;
+    for (final m in matches(_monthlyWeekdayPattern)) {
+      final rule = MonthlyWeekdayRecurrence(
+        _ordinal(m[1]!),
+        _weekdays.indexOf(m[2]!) + 1,
+      );
+      if (monthlyWeekday != null) issues.add('Più frequenze indicate.');
+      monthlyWeekday = rule;
+      dates.add(rule.nextOnOrAfter(today));
+      mark(m);
+    }
+    // e.g. "tra quattro sabati": count the next strictly future Saturday as 1.
+    final pluralWeekdays = [..._weekdays, 'sabati', 'domeniche'];
     for (final m in matches(
-      r'\b(?:il\s+)?(' + _weekdays.join('|') + r')(?:\s+(prossim[oa]))?\b',
+      r'\b(?:tra|fra)\s+(' +
+          _num +
+          r')\s+(' +
+          pluralWeekdays.join('|') +
+          r')\b',
+    )) {
+      final count = _number(m[1])!;
+      final word = m[2]!;
+      final weekday = word == 'sabati'
+          ? DateTime.saturday
+          : word == 'domeniche'
+          ? DateTime.sunday
+          : _weekdays.indexOf(word) + 1;
+      if (count < 1 || count > 520) {
+        issues.add('Intervallo di settimane non valido.');
+      } else {
+        var offset = (weekday - today.weekday + 7) % 7;
+        if (offset == 0) offset = 7;
+        dates.add(
+          DateTime(now.year, now.month, now.day + offset + (count - 1) * 7),
+        );
+      }
+      mark(m);
+    }
+    // The next calendar week begins on Monday, not seven days from the
+    // requested weekday. This is important even when today is Sunday.
+    final weekPattern =
+        r'(?:della\s+|la\s+|di\s+)?(?:prossima\s+settimana|settimana\s+prossima)';
+    for (final m in matches(
+      r'\b(?:il\s+|la\s+)?(' +
+          _weekdays.join('|') +
+          r')\s+' +
+          weekPattern +
+          r'\b',
+    )) {
+      final weekday = _weekdays.indexOf(m[1]!) + 1;
+      dates.add(
+        DateTime(
+          now.year,
+          now.month,
+          now.day + (8 - today.weekday) + weekday - 1,
+        ),
+      );
+      mark(m);
+    }
+    for (final m in matches(
+      r'\b' +
+          weekPattern +
+          r'\s+(?:il\s+|la\s+)?(' +
+          _weekdays.join('|') +
+          r')\b',
+    )) {
+      final weekday = _weekdays.indexOf(m[1]!) + 1;
+      dates.add(
+        DateTime(
+          now.year,
+          now.month,
+          now.day + (8 - today.weekday) + weekday - 1,
+        ),
+      );
+      mark(m);
+    }
+    for (final m in matches(
+      r'\b(?:tra|fra)\s+(' + _num + r')\s+settiman[ae]\b',
+    )) {
+      final count = _number(m[1])!;
+      if (count > 520) {
+        issues.add('Intervallo di settimane troppo grande.');
+      } else {
+        dates.add(DateTime(now.year, now.month, now.day + count * 7));
+      }
+      mark(m);
+    }
+    for (final m in matches(
+      r'\b(?:(?:il|la)\s+)?(' +
+          _weekdays.join('|') +
+          r')(?:\s+(prossim[oa]))?\b',
     )) {
       var offset = (_weekdays.indexOf(m[1]!) + 1 - today.weekday + 7) % 7;
       if (offset == 0 && m[2] != null) offset = 7;
@@ -396,7 +788,9 @@ class VoiceActivityParser {
       ..sort((a, b) => b.length.compareTo(a.length));
     for (final cat in sorted) {
       for (final m in matches(
-        r'\bcategoria\s+' + RegExp.escape(_fold(cat)) + r'\b',
+        r'\b(?:(?:nella|in|per la)\s+)?categoria\s+' +
+            RegExp.escape(_fold(cat)) +
+            r'\b',
       )) {
         if (category != null) issues.add('Più categorie indicate.');
         category = cat;
@@ -423,7 +817,7 @@ class VoiceActivityParser {
     title = title.replaceAll(RegExp(r'^[\s,.;:-]+|[\s,.;:-]+$'), '');
     final remaining = _fold(title);
     if (RegExp(
-      r'\b(categoria|euro|ogni|ripeti|ricorrente|mensile|annuale|settimana|sveglia|notifica|note|alle|ore|duemila[a-z]*|oppure|anche|dalle|fino)\b',
+      r'\b(categoria|euro|ogni|ripeti|ricorrente|mensile|annuale|settimana|sveglia|notifica|preavviso|anticipo|occorrenze|note|alle|ore|duemila[a-z]*|oppure|anche|dalle|fino)\b',
     ).hasMatch(remaining)) {
       issues.add(
         'Alcune indicazioni non sono interpretabili con certezza: controlla i campi.',
@@ -449,8 +843,19 @@ class VoiceActivityParser {
         times.single[0],
         times.single[1],
       );
-      if (due.isBefore(now))
-        issues.add('La data e l’orario risultano già trascorsi.');
+      if (due.isBefore(now)) {
+        if (monthlyWeekday != null) {
+          final next = monthlyWeekday.nextOnOrAfter(
+            now,
+            hour: times.single[0],
+            minute: times.single[1],
+          );
+          dates[0] = DateTime(next.year, next.month, next.day);
+          if (next.year > 2040) issues.add('Data fuori intervallo.');
+        } else {
+          issues.add('La data e l’orario risultano già trascorsi.');
+        }
+      }
     }
     return VoiceActivityDraft(
       title: _capital(title),
@@ -460,6 +865,7 @@ class VoiceActivityParser {
       category: category,
       amount: amounts.length == 1 ? amounts.single : null,
       isIncome: income,
+      periodicity: monthlyWeekday?.label,
       issues: issues,
     );
   }
