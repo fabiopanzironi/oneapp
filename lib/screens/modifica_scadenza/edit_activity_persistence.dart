@@ -48,33 +48,56 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
     try {
       if (aggiornata.attiva && !aggiornata.eseguita) {
         final canSave = await confirmAndroidAlertPermissions(
-          context, needsAlarm: aggiornata.svegliaAttiva,
+          context,
+          needsAlarm: aggiornata.svegliaAttiva,
         );
         if (!mounted || !canSave) return;
       }
       final db = DatabaseHelper.instance;
       final precedente = aggiornata.id == null
-          ? null : await db.getScadenzaById(aggiornata.id!);
+          ? null
+          : await db.getScadenzaById(aggiornata.id!);
       final aggiornate = await db.updateScadenza(aggiornata);
+      if (aggiornate == 0) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Attività non più disponibile. Controlla il cestino.',
+              ),
+            ),
+          );
+          Navigator.of(context).pop(true);
+        }
+        return;
+      }
       await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
       if (!mounted) return;
-      if (aggiornate > 0 && precedente != null &&
-          !precedente.eseguita && aggiornata.eseguita) {
+      if (aggiornate > 0 &&
+          precedente != null &&
+          !precedente.eseguita &&
+          aggiornata.eseguita) {
         try {
           final completate = (await db.getAllScadenze())
-              .where((s) => s.eseguita).length;
+              .where((s) => s.eseguita)
+              .length;
           if (!mounted) return;
           final mostra = await RegistrationService.instance
               .claimRegistrationInvitation(completate);
           if (!mounted) return;
           if (mostra) {
             final registrato = await showRegistrationUnlockDialog(
-              context, milestone: true,
+              context,
+              milestone: true,
             );
             if (!mounted) return;
             if (registrato) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Registrazione completata. Account Ainapp attivo!')),
+                const SnackBar(
+                  content: Text(
+                    'Registrazione completata. Account Ainapp attivo!',
+                  ),
+                ),
               );
             }
           }
@@ -92,9 +115,12 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   Future<void> _toggleEseguitaERientra() async {
     if (_savingActivity) return;
     final nuovoStato = !_eseguita;
-    await _salvaERientra(_costruisciScadenzaAggiornata().copyWith(
-      eseguita: nuovoStato, synced: false,
-    ));
+    await _salvaERientra(
+      _costruisciScadenzaAggiornata().copyWith(
+        eseguita: nuovoStato,
+        synced: false,
+      ),
+    );
   }
 
   @override
@@ -130,9 +156,9 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
     final conferma = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Conferma eliminazione'),
+        title: const Text('Sposta nel cestino'),
         content: Text(
-          "Vuoi davvero eliminare l'attività \"${widget.scadenza.titolo}\"?",
+          "Vuoi spostare l'attività \"${widget.scadenza.titolo}\" nel cestino? Potrai recuperarla in seguito.",
         ),
         actions: [
           TextButton(
@@ -145,7 +171,7 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Elimina'),
+            child: const Text('Sposta nel cestino'),
           ),
         ],
       ),

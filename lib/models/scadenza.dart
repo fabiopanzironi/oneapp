@@ -18,6 +18,9 @@ class Scadenza {
   final String? imagePath;
   final String? allegatoPath;
   final String? note;
+  final DateTime? deletedAt;
+
+  bool get nelCestino => deletedAt != null;
 
   Scadenza({
     this.id,
@@ -39,6 +42,7 @@ class Scadenza {
     this.imagePath,
     this.allegatoPath,
     this.note,
+    this.deletedAt,
   });
 
   double get importoCalcolo => importo ?? 0.0;
@@ -50,7 +54,11 @@ class Scadenza {
     if (eseguita) return false;
     final now = DateTime.now();
     final oggi = DateTime(now.year, now.month, now.day);
-    final dataScad = DateTime(dataScadenza.year, dataScadenza.month, dataScadenza.day);
+    final dataScad = DateTime(
+      dataScadenza.year,
+      dataScadenza.month,
+      dataScadenza.day,
+    );
     return dataScad.isBefore(oggi);
   }
 
@@ -58,12 +66,16 @@ class Scadenza {
     if (!isScaduta) return 0;
     final now = DateTime.now();
     final oggi = DateTime(now.year, now.month, now.day);
-    final dataScad = DateTime(dataScadenza.year, dataScadenza.month, dataScadenza.day);
+    final dataScad = DateTime(
+      dataScadenza.year,
+      dataScadenza.month,
+      dataScadenza.day,
+    );
     return oggi.difference(dataScad).inDays;
   }
 
   bool get richiedeRipetizioneSvegliaScaduta =>
-      !eseguita && attiva && isScaduta && svegliaAttiva;
+      !nelCestino && !eseguita && attiva && isScaduta && svegliaAttiva;
 
   String get direzione => isEntrata ? 'entrata' : 'uscita';
   String get ricorrenza => periodicita;
@@ -73,7 +85,8 @@ class Scadenza {
   DateTime? get completataIl => eseguita ? dataScadenza : null;
   DateTime get updatedAt => dataScadenza;
   bool get isDeleted => !attiva;
-  bool get richiedeReminderOggi => !eseguita && attiva && svegliaAttiva;
+  bool get richiedeReminderOggi =>
+      !nelCestino && !eseguita && attiva && svegliaAttiva;
 
   Scadenza copyWith({
     int? id,
@@ -105,8 +118,11 @@ class Scadenza {
     bool clearAllegato = false,
     String? note,
     bool clearNote = false,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
   }) {
-    final nextEseguita = eseguita ?? (stato != null ? stato == 'completata' : null);
+    final nextEseguita =
+        eseguita ?? (stato != null ? stato == 'completata' : null);
     final nextAttiva = attiva ?? (isDeleted != null ? !isDeleted : null);
     return Scadenza(
       id: clearId ? null : (id ?? this.id),
@@ -119,8 +135,10 @@ class Scadenza {
       isEntrata: isEntrata ?? this.isEntrata,
       periodicita: periodicita ?? this.periodicita,
       dataScadenza: dataScadenza ?? this.dataScadenza,
-      svegliaAnticipoAttiva: svegliaAnticipoAttiva ?? this.svegliaAnticipoAttiva,
-      minutiAnticipoSveglia: minutiAnticipoSveglia ?? this.minutiAnticipoSveglia,
+      svegliaAnticipoAttiva:
+          svegliaAnticipoAttiva ?? this.svegliaAnticipoAttiva,
+      minutiAnticipoSveglia:
+          minutiAnticipoSveglia ?? this.minutiAnticipoSveglia,
       svegliaAttiva: svegliaAttiva ?? this.svegliaAttiva,
       oraSveglia: oraSveglia ?? this.oraSveglia,
       eseguita: nextEseguita ?? this.eseguita,
@@ -130,6 +148,7 @@ class Scadenza {
       imagePath: clearImage ? null : (imagePath ?? this.imagePath),
       allegatoPath: clearAllegato ? null : (allegatoPath ?? this.allegatoPath),
       note: clearNote ? null : (note ?? this.note),
+      deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
     );
   }
 
@@ -154,15 +173,19 @@ class Scadenza {
       'image_path': imagePath,
       'allegato_path': allegatoPath,
       'note': note,
+      'deleted_at': deletedAt?.toIso8601String(),
     };
   }
 
   factory Scadenza.fromMap(Map<String, dynamic> map) {
     final rawData = map['data_scadenza'] ?? map['dataScadenza'] ?? '';
-    final rawCategoriaIcona = map['categoria_icona_path'] ?? map['categoriaIconaPath'];
+    final rawCategoriaIcona =
+        map['categoria_icona_path'] ?? map['categoriaIconaPath'];
     final rawEntrata = map['is_entrata'] ?? map['isEntrata'] ?? 0;
-    final rawAnticipoAttiva = map['sveglia_anticipo_attiva'] ?? map['svegliaAnticipoAttiva'] ?? 0;
-    final rawMinutiAnticipo = map['minuti_anticipo_sveglia'] ?? map['minutiAnticipoSveglia'] ?? 1440;
+    final rawAnticipoAttiva =
+        map['sveglia_anticipo_attiva'] ?? map['svegliaAnticipoAttiva'] ?? 0;
+    final rawMinutiAnticipo =
+        map['minuti_anticipo_sveglia'] ?? map['minutiAnticipoSveglia'] ?? 1440;
     final rawSvegliaAttiva = map['sveglia_attiva'] ?? map['svegliaAttiva'] ?? 0;
     final rawOraSveglia = map['ora_sveglia'] ?? map['oraSveglia'] ?? '09:00';
     final rawSerieId = map['serie_id'] ?? map['serieId'];
@@ -175,29 +198,57 @@ class Scadenza {
       titolo: (map['titolo'] ?? '') as String,
       categoria: (map['categoria'] ?? 'Altro') as String,
       categoriaIconaPath: rawCategoriaIcona as String?,
-      importo: map['importo'] != null ? (map['importo'] as num).toDouble() : null,
-      isEntrata: (rawEntrata is int ? rawEntrata : int.tryParse('$rawEntrata') ?? 0) == 1,
+      importo: map['importo'] != null
+          ? (map['importo'] as num).toDouble()
+          : null,
+      isEntrata:
+          (rawEntrata is int ? rawEntrata : int.tryParse('$rawEntrata') ?? 0) ==
+          1,
       periodicita: (map['periodicita'] ?? 'Una tantum') as String,
       dataScadenza: DateTime.tryParse('$rawData') ?? DateTime.now(),
       svegliaAnticipoAttiva:
-          (rawAnticipoAttiva is int ? rawAnticipoAttiva : int.tryParse('$rawAnticipoAttiva') ?? 0) == 1,
-      minutiAnticipoSveglia:
-          rawMinutiAnticipo is int ? rawMinutiAnticipo : (int.tryParse('$rawMinutiAnticipo') ?? 1440),
+          (rawAnticipoAttiva is int
+              ? rawAnticipoAttiva
+              : int.tryParse('$rawAnticipoAttiva') ?? 0) ==
+          1,
+      minutiAnticipoSveglia: rawMinutiAnticipo is int
+          ? rawMinutiAnticipo
+          : (int.tryParse('$rawMinutiAnticipo') ?? 1440),
       svegliaAttiva:
-          (rawSvegliaAttiva is int ? rawSvegliaAttiva : int.tryParse('$rawSvegliaAttiva') ?? 0) == 1,
+          (rawSvegliaAttiva is int
+              ? rawSvegliaAttiva
+              : int.tryParse('$rawSvegliaAttiva') ?? 0) ==
+          1,
       oraSveglia: '$rawOraSveglia',
-      eseguita: ((map['eseguita'] ?? 0) is int ? (map['eseguita'] ?? 0) as int : int.tryParse('${map['eseguita']}') ?? 0) == 1,
-      attiva: ((map['attiva'] ?? 1) is int ? (map['attiva'] ?? 1) as int : int.tryParse('${map['attiva']}') ?? 1) == 1,
+      eseguita:
+          ((map['eseguita'] ?? 0) is int
+              ? (map['eseguita'] ?? 0) as int
+              : int.tryParse('${map['eseguita']}') ?? 0) ==
+          1,
+      attiva:
+          ((map['attiva'] ?? 1) is int
+              ? (map['attiva'] ?? 1) as int
+              : int.tryParse('${map['attiva']}') ?? 1) ==
+          1,
       serieId: rawSerieId as String?,
-      synced: ((map['synced'] ?? 0) is int ? (map['synced'] ?? 0) as int : int.tryParse('${map['synced']}') ?? 0) == 1,
+      synced:
+          ((map['synced'] ?? 0) is int
+              ? (map['synced'] ?? 0) as int
+              : int.tryParse('${map['synced']}') ?? 0) ==
+          1,
       imagePath: rawImagePath as String?,
       allegatoPath: rawAllegatoPath as String?,
       note: rawNote as String?,
+      deletedAt: map['deleted_at'] == null
+          ? null
+          : DateTime.tryParse("${map['deleted_at']}") ??
+                DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
     );
   }
 
   Map<String, dynamic> toJson() => toMap();
-  factory Scadenza.fromJson(Map<String, dynamic> json) => Scadenza.fromMap(json);
+  factory Scadenza.fromJson(Map<String, dynamic> json) =>
+      Scadenza.fromMap(json);
   Map<String, dynamic> toDbMap() => toMap();
   factory Scadenza.fromDbMap(Map<String, dynamic> map) => Scadenza.fromMap(map);
 }

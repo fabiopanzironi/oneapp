@@ -9,8 +9,9 @@ mixin _BackupExport on _DatabaseScreenStateBase {
     });
 
     try {
-      final snap = await _aggiornaConteggi();
-      final scadenze = snap.scadenze;
+      final scadenze = await DatabaseHelper.instance.getAllScadenze(
+        includeTrash: true,
+      );
       if (scadenze.isEmpty) {
         if (!mounted) return;
         setState(() {
@@ -32,10 +33,9 @@ mixin _BackupExport on _DatabaseScreenStateBase {
       final file = File('${dir.path}/ainapp_database_backup.json');
       await file.writeAsString(jsonText, flush: true);
 
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        text: 'Backup database Ainapp',
-      );
+      await Share.shareXFiles([
+        XFile(file.path),
+      ], text: 'Backup database Ainapp');
 
       final dopo = await _aggiornaConteggi();
 

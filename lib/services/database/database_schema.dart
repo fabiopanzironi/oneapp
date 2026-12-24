@@ -9,7 +9,10 @@ class _DatabaseSchema {
 
     final dbPath = kIsWeb
         ? DatabaseHelper._dbName
-        : p.join((await getApplicationDocumentsDirectory()).path, DatabaseHelper._dbName);
+        : p.join(
+            (await getApplicationDocumentsDirectory()).path,
+            DatabaseHelper._dbName,
+          );
 
     return openDatabase(
       dbPath,
@@ -34,7 +37,8 @@ class _DatabaseSchema {
             synced INTEGER NOT NULL DEFAULT 0,
             image_path TEXT,
             allegato_path TEXT,
-            note TEXT
+            note TEXT,
+            deleted_at TEXT
           )
         ''');
 
@@ -72,7 +76,12 @@ class _DatabaseSchema {
           ''');
         }
         if (oldVersion < 4) {
-          await _addColumnIfMissing(db, 'cards', 'sortOrder', 'INTEGER NOT NULL DEFAULT 0');
+          await _addColumnIfMissing(
+            db,
+            'cards',
+            'sortOrder',
+            'INTEGER NOT NULL DEFAULT 0',
+          );
           await db.execute('''
             CREATE TABLE IF NOT EXISTS categorie (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +90,12 @@ class _DatabaseSchema {
           ''');
         }
         if (oldVersion < 5) {
-          await _addColumnIfMissing(db, 'cards', 'sortOrder', 'INTEGER NOT NULL DEFAULT 0');
+          await _addColumnIfMissing(
+            db,
+            'cards',
+            'sortOrder',
+            'INTEGER NOT NULL DEFAULT 0',
+          );
           await db.execute('''
             CREATE TABLE IF NOT EXISTS categorie (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,18 +104,46 @@ class _DatabaseSchema {
           ''');
         }
         if (oldVersion < 6) {
-          await _addColumnIfMissing(db, 'scadenze', 'is_entrata', 'INTEGER NOT NULL DEFAULT 0');
+          await _addColumnIfMissing(
+            db,
+            'scadenze',
+            'is_entrata',
+            'INTEGER NOT NULL DEFAULT 0',
+          );
           await _addColumnIfMissing(db, 'scadenze', 'data_scadenza', 'TEXT');
-          await _addColumnIfMissing(db, 'scadenze', 'sveglia_anticipo_attiva', 'INTEGER NOT NULL DEFAULT 1');
-          await _addColumnIfMissing(db, 'scadenze', 'minuti_anticipo_sveglia', 'INTEGER NOT NULL DEFAULT 1440');
-          await _addColumnIfMissing(db, 'scadenze', 'sveglia_attiva', 'INTEGER NOT NULL DEFAULT 1');
-          await _addColumnIfMissing(db, 'scadenze', 'ora_sveglia', "TEXT NOT NULL DEFAULT '09:00'");
+          await _addColumnIfMissing(
+            db,
+            'scadenze',
+            'sveglia_anticipo_attiva',
+            'INTEGER NOT NULL DEFAULT 1',
+          );
+          await _addColumnIfMissing(
+            db,
+            'scadenze',
+            'minuti_anticipo_sveglia',
+            'INTEGER NOT NULL DEFAULT 1440',
+          );
+          await _addColumnIfMissing(
+            db,
+            'scadenze',
+            'sveglia_attiva',
+            'INTEGER NOT NULL DEFAULT 1',
+          );
+          await _addColumnIfMissing(
+            db,
+            'scadenze',
+            'ora_sveglia',
+            "TEXT NOT NULL DEFAULT '09:00'",
+          );
           await _addColumnIfMissing(db, 'scadenze', 'serie_id', 'TEXT');
           await _addColumnIfMissing(db, 'scadenze', 'image_path', 'TEXT');
           await _addColumnIfMissing(db, 'scadenze', 'allegato_path', 'TEXT');
         }
         if (oldVersion < 7) {
           await _addColumnIfMissing(db, 'scadenze', 'note', 'TEXT');
+        }
+        if (oldVersion < 8) {
+          await _addColumnIfMissing(db, 'scadenze', 'deleted_at', 'TEXT');
         }
       },
     );
@@ -120,7 +162,10 @@ class _DatabaseSchema {
     }
   }
 
-  Future<Map<String, String>> _getTableColumns(Database db, String tableName) async {
+  Future<Map<String, String>> _getTableColumns(
+    Database db,
+    String tableName,
+  ) async {
     final tables = await db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
       [tableName],

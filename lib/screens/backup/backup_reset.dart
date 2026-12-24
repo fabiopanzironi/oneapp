@@ -27,7 +27,10 @@ mixin _BackupReset on _DatabaseScreenStateBase {
                   ),
                   child: const Text(
                     'Attenzione: l\'operazione eliminerà i dati selezionati e reinizializzerà il database. Ti invitiamo a eseguire prima un Backup.',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -48,16 +51,22 @@ mixin _BackupReset on _DatabaseScreenStateBase {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Elimina attività'),
-                  subtitle: Text('Rimuove tutte le attività salvate ($_numeroAttivita)'),
+                  subtitle: Text(
+                    'Rimuove definitivamente tutte le attività, anche quelle nel cestino ($_numeroAttivita)',
+                  ),
                   value: deleteActivities,
-                  onChanged: (v) => setModalState(() => deleteActivities = v ?? false),
+                  onChanged: (v) =>
+                      setModalState(() => deleteActivities = v ?? false),
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Elimina categorie'),
-                  subtitle: Text('Rimuove le categorie inserite e reinizializza ($_numeroCategorie)'),
+                  subtitle: Text(
+                    'Rimuove le categorie inserite e reinizializza ($_numeroCategorie)',
+                  ),
                   value: deleteCategories,
-                  onChanged: (v) => setModalState(() => deleteCategories = v ?? false),
+                  onChanged: (v) =>
+                      setModalState(() => deleteCategories = v ?? false),
                 ),
               ],
             ),
@@ -82,7 +91,10 @@ mixin _BackupReset on _DatabaseScreenStateBase {
       ),
     );
 
-    if (confirmed != true || (!deleteActivities && !deleteCategories) || !mounted) return;
+    if (confirmed != true ||
+        (!deleteActivities && !deleteCategories) ||
+        !mounted)
+      return;
 
     setState(() {
       _importing = true;

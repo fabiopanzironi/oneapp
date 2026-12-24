@@ -1,10 +1,15 @@
 import '../../services/assets/asset_image_catalog.dart';
 import '../../services/voice/voice_input_settings.dart';
 import '../../widgets/attivita/stato_filter_bar.dart';
+
 import 'dart:io';
+
+import '../../widgets/attivita/activity_trash_drag.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../app/app_colors.dart';
 import '../../models/scadenza.dart';
 import '../../services/notifications/alarm_service.dart';
@@ -44,13 +49,15 @@ const Color _rosaScadutaSfondo = Color(0xFFFFEBEE);
 
 const Color _bluNonScaduta = Color(0xFF1565C0);
 
-abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBindingObserver {
-
+abstract class _DashboardStateBase extends State<DashboardScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _ricercaCtrl = TextEditingController();
   bool _ricercaAperta = false;
   String _testoRicerca = '';
 
   List<Scadenza> _scadenze = [];
+  List<Scadenza> _deletedActivities = [];
+  final Set<int> _restoring = {};
   List<String> _categorie = [];
   Map<String, String> _categoryIcons = {};
   String _filtroCategoria = 'Tutte';
@@ -62,6 +69,101 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
   bool _popupAvvioGiaMostrato = false;
 
   bool _loading = false;
+  int _loadGeneration = 0;
+  Scadenza? _draggedActivity;
+  bool _movingToTrash = false;
+
+  void _startTrashDrag(Scadenza activity) {
+    if (mounted) setState(() => _draggedActivity = activity);
+  }
+
+  void _endTrashDrag() {
+    if (mounted && _draggedActivity != null) {
+      setState(() => _draggedActivity = null);
+    }
+  }
+
+  Future<void> _moveToTrash(Scadenza activity) async {
+    _endTrashDrag();
+    final id = activity.id;
+    if (id == null || _movingToTrash) return;
+    _movingToTrash = true;
+    _loadGeneration++;
+    try {
+      final moved = await DatabaseHelper.instance.deleteScadenza(id);
+      if (moved == 0) {
+        if (mounted) await _loadData();
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _scadenze.removeWhere((s) => s.id == id);
+          _deletedActivities.insert(
+            0,
+            activity.copyWith(deletedAt: DateTime.now()),
+          );
+        });
+      }
+      await AlarmService.instance.cancelAlarmForScadenza(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('"${activity.titolo}" spostata nel cestino.'),
+          action: SnackBarAction(
+            label: 'Annulla',
+            onPressed: () => _restoreFromTrash(activity),
+          ),
+        ),
+      );
+      await _loadData();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossibile spostare l’attività nel cestino.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted)
+        setState(() {
+          _movingToTrash = false;
+          _loading = false;
+        });
+    }
+  }
+
+  Future<void> _restoreFromTrash(Scadenza activity) async {
+    final id = activity.id;
+    if (id == null || !_restoring.add(id)) return;
+    _loadGeneration++;
+    if (mounted) setState(() {});
+    try {
+      final restored = await DatabaseHelper.instance.restoreScadenza(id);
+      if (mounted) {
+        setState(() => _deletedActivities.removeWhere((s) => s.id == id));
+      }
+      await AlarmService.instance.syncAllAlarmsFromDb();
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      if (restored > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('"${activity.titolo}" ripristinata.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ripristino non riuscito. Riprova.')),
+        );
+      }
+    } finally {
+      _restoring.remove(id);
+      if (mounted) setState(() {});
+    }
+  }
+
   Map<String, bool> _androidAlertStatus = {};
 
   void _onExternalRefresh() {
@@ -131,21 +233,31 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
   }
 
   Future<void> _loadData({bool checkStartupMultiAlarm = false}) async {
+    if (!mounted) return;
+    final generation = ++_loadGeneration;
     setState(() => _loading = true);
     try {
       final categoryService = CategoryService.instance;
       final categoriesFuture = categoryService.getCategories();
       final results = await Future.wait([
         DatabaseHelper.instance
-            .getAllScadenze()
+            .getAllScadenze(includeTrash: true)
             .timeout(const Duration(seconds: 4), onTimeout: () => <Scadenza>[]),
-        categoriesFuture.timeout(const Duration(seconds: 4), onTimeout: () => <String>[]),
+        categoriesFuture.timeout(
+          const Duration(seconds: 4),
+          onTimeout: () => <String>[],
+        ),
         AlarmService.instance.getRipetiSveglieScadute(),
         AlarmService.instance.getAllertaMultiplaAvvio(),
-        categoriesFuture.then((cats) => categoryService.getAllCategoryIcons(categories: cats)),
+        categoriesFuture.then(
+          (cats) => categoryService.getAllCategoryIcons(categories: cats),
+        ),
       ]);
-      if (!mounted) return;
-      final scadenze = results[0] as List<Scadenza>;
+      if (!mounted || generation != _loadGeneration) return;
+      final allActivities = results[0] as List<Scadenza>;
+      final scadenze = allActivities.where((s) => !s.nelCestino).toList();
+      final deleted = allActivities.where((s) => s.nelCestino).toList()
+        ..sort((a, b) => b.deletedAt!.compareTo(a.deletedAt!));
       final cats = results[1] as List<String>;
       final ripetiScadute = results[2] as bool;
       final allertaMultipla = results[3] as bool;
@@ -153,11 +265,13 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
 
       setState(() {
         _scadenze = scadenze;
+        _deletedActivities = deleted;
         _categorie = cats;
         _categoryIcons = catIcons;
         _ripetiSveglieScadute = ripetiScadute;
         _allertaMultiplaAvvio = allertaMultipla;
-        if (_filtroCategoria != 'Tutte' && !_categorie.contains(_filtroCategoria)) {
+        if (_filtroCategoria != 'Tutte' &&
+            !_categorie.contains(_filtroCategoria)) {
           _filtroCategoria = 'Tutte';
         }
         _loading = false;
@@ -165,20 +279,29 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
 
       await AlarmService.instance.syncAllAlarmsFromDb();
       final androidStatus = await AlarmService.instance.androidStatus();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() => _androidAlertStatus = androidStatus);
-      final ringing = (await AlarmService.instance.pendingAndroidAlarms()).isNotEmpty;
-      if (ringing || (AlarmService.instance.isAndroid &&
-          (androidStatus['notifications'] != true ||
-           androidStatus['exact'] != true ||
-           androidStatus['fullscreen'] != true ||
-           androidStatus['ordinaryChannel'] == false ||
-           androidStatus['ordinaryVibration'] == false ||
-           androidStatus['alarmChannel'] == false))) return;
+      final ringing =
+          (await AlarmService.instance.pendingAndroidAlarms()).isNotEmpty;
+      if (ringing ||
+          (AlarmService.instance.isAndroid &&
+              (androidStatus['notifications'] != true ||
+                  androidStatus['exact'] != true ||
+                  androidStatus['fullscreen'] != true ||
+                  androidStatus['ordinaryChannel'] == false ||
+                  androidStatus['ordinaryVibration'] == false ||
+                  androidStatus['alarmChannel'] == false)))
+        return;
 
-      if (checkStartupMultiAlarm && allertaMultipla && !_popupAvvioGiaMostrato && mounted) {
+      if (checkStartupMultiAlarm &&
+          allertaMultipla &&
+          !_popupAvvioGiaMostrato &&
+          mounted) {
         final gruppiMultipli = AlarmService.instance
-            .raggruppaSveglieAttiveOggiPerOrario(scadenze, ripetiScadute: ripetiScadute)
+            .raggruppaSveglieAttiveOggiPerOrario(
+              scadenze,
+              ripetiScadute: ripetiScadute,
+            )
             .where((g) => g.count > 1)
             .toList();
 
@@ -191,9 +314,10 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
         }
       }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _scadenze = [];
+        _deletedActivities = [];
         _categorie = [];
         _filtroCategoria = 'Tutte';
         _loading = false;
@@ -222,13 +346,19 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
   Future<void> _apriDialogImpostazioniAvvisi();
   Future<void> _apriImpostazioni();
 
-  void _mostraToastEDialogSveglieMultiple(List<GruppoSveglieOrario> gruppiMultipli);
+  void _mostraToastEDialogSveglieMultiple(
+    List<GruppoSveglieOrario> gruppiMultipli,
+  );
 
-  Future<void> _apriDialogDettaglioSveglieMultiple(List<GruppoSveglieOrario> gruppi);
+  Future<void> _apriDialogDettaglioSveglieMultiple(
+    List<GruppoSveglieOrario> gruppi,
+  );
 
   Widget _buildCampoRicercaTop();
 
-  Widget _buildMultiAlarmDashboardBanner(List<GruppoSveglieOrario> gruppiMultipli);
+  Widget _buildMultiAlarmDashboardBanner(
+    List<GruppoSveglieOrario> gruppiMultipli,
+  );
 
   Widget _buildStatoFilterBar({
     required int scaduteCount,
@@ -247,10 +377,12 @@ abstract class _DashboardStateBase extends State<DashboardScreen> with WidgetsBi
   Widget _leadingScadenza(Scadenza s);
 
   Widget _scadenzaTile(Scadenza s);
+  Widget _deletedActivityTile(Scadenza s);
 }
 
 class _DashboardScreenState extends _DashboardStateBase
-    with _DashboardAlarmDialogs,
+    with
+        _DashboardAlarmDialogs,
         _DashboardLayout,
         _DashboardControls,
         _DashboardActivityTile {}

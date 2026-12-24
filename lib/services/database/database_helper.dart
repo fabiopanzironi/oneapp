@@ -1,10 +1,13 @@
 import '../../utils/in_flight.dart';
+
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import '../../models/fedelta_card.dart';
 import '../../models/scadenza.dart';
 
@@ -20,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _dbName = 'ainapp_scadenze.db';
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 8;
 
   Database? _db;
   final _opening = InFlight<Database>();
@@ -42,7 +45,8 @@ class DatabaseHelper {
   }
 
   void _ensureFfiInitialized() {
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (!kIsWeb &&
+        (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       sqfliteFfiInit();
       databaseFactory = databaseFactoryFfi;
     }
@@ -50,8 +54,12 @@ class DatabaseHelper {
 
   Future<Database> _initDb() => _DatabaseSchema(this)._initDb();
 
-  Future<void> _addColumnIfMissing(Database db, String table, String column, String typeDef) =>
-      _DatabaseSchema(this)._addColumnIfMissing(db, table, column, typeDef);
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String typeDef,
+  ) => _DatabaseSchema(this)._addColumnIfMissing(db, table, column, typeDef);
 
   Future<Map<String, String>> _getTableColumns(Database db, String tableName) =>
       _DatabaseSchema(this)._getTableColumns(db, tableName);
@@ -62,9 +70,9 @@ class DatabaseHelper {
   Future<DbImportResult> importFromExternalDatabase(
     String externalPath, {
     bool replaceExisting = true,
-  }) => _DatabaseImport(this).importFromExternalDatabase(
-    externalPath, replaceExisting: replaceExisting,
-  );
+  }) => _DatabaseImport(
+    this,
+  ).importFromExternalDatabase(externalPath, replaceExisting: replaceExisting);
 
   Future<void> resetDatabase() async {
     await _opening.pending;
@@ -113,10 +121,13 @@ class DatabaseHelper {
       'image_path': 'TEXT',
       'allegato_path': 'TEXT',
       'note': 'TEXT',
+      'deleted_at': 'TEXT',
     };
     final columns = await db.rawQuery('PRAGMA table_info(scadenze)');
     final names = columns.map((row) => row['name']).toSet();
-    final missing = requiredColumns.entries.where((e) => !names.contains(e.key));
+    final missing = requiredColumns.entries.where(
+      (e) => !names.contains(e.key),
+    );
     if (missing.isEmpty) return columns;
     // Recheck missing columns before ALTER to remain compatible with concurrent callers.
     for (final entry in missing) {
@@ -125,12 +136,21 @@ class DatabaseHelper {
     return db.rawQuery('PRAGMA table_info(scadenze)');
   }
 
-  Future<int> insertScadenza(Scadenza s) => _DatabaseActivities(this).insertScadenza(s);
-  Future<List<int>> insertScadenze(List<Scadenza> items) => _DatabaseActivities(this).insertScadenze(items);
-  Future<Scadenza?> getScadenzaById(int id) => _DatabaseActivities(this).getScadenzaById(id);
-  Future<List<Scadenza>> getAllScadenze() => _DatabaseActivities(this).getAllScadenze();
-  Future<int> updateScadenza(Scadenza s) => _DatabaseActivities(this).updateScadenza(s);
-  Future<int> deleteScadenza(int id) => _DatabaseActivities(this).deleteScadenza(id);
+  Future<int> insertScadenza(Scadenza s) =>
+      _DatabaseActivities(this).insertScadenza(s);
+  Future<List<int>> insertScadenze(List<Scadenza> items) =>
+      _DatabaseActivities(this).insertScadenze(items);
+  Future<Scadenza?> getScadenzaById(int id) =>
+      _DatabaseActivities(this).getScadenzaById(id);
+  Future<List<Scadenza>> getAllScadenze({bool includeTrash = false}) =>
+      _DatabaseActivities(this).getAllScadenze(includeTrash: includeTrash);
+  Future<List<Scadenza>> getCestino() => _DatabaseActivities(this).getCestino();
+  Future<int> restoreScadenza(int id) =>
+      _DatabaseActivities(this).restoreScadenza(id);
+  Future<int> updateScadenza(Scadenza s) =>
+      _DatabaseActivities(this).updateScadenza(s);
+  Future<int> deleteScadenza(int id) =>
+      _DatabaseActivities(this).deleteScadenza(id);
 
   Future<void> resetAndReinitDatabase({
     required bool deleteActivities,
@@ -167,11 +187,15 @@ class DatabaseHelper {
     await db.transaction((txn) async {
       if (deleteActivities) {
         await txn.delete('scadenze');
-        await txn.execute("DELETE FROM sqlite_sequence WHERE name = 'scadenze'");
+        await txn.execute(
+          "DELETE FROM sqlite_sequence WHERE name = 'scadenze'",
+        );
       }
       if (deleteCategories) {
         await txn.delete('categorie');
-        await txn.execute("DELETE FROM sqlite_sequence WHERE name = 'categorie'");
+        await txn.execute(
+          "DELETE FROM sqlite_sequence WHERE name = 'categorie'",
+        );
       }
     });
     _notifyDbChanged();
@@ -179,15 +203,20 @@ class DatabaseHelper {
 
   Future<int> countAttivitaByCategoria(String categoriaNome) =>
       _DatabaseCategories(this).countAttivitaByCategoria(categoriaNome);
-  Future<List<String>> getCategorieDb() => _DatabaseCategories(this).getCategorieDb();
-  Future<void> insertCategoriaDb(String nome) => _DatabaseCategories(this).insertCategoriaDb(nome);
-  Future<bool> deleteCategoriaIfUnused(String nome) => _DatabaseCategories(this).deleteCategoriaIfUnused(nome);
+  Future<List<String>> getCategorieDb() =>
+      _DatabaseCategories(this).getCategorieDb();
+  Future<void> insertCategoriaDb(String nome) =>
+      _DatabaseCategories(this).insertCategoriaDb(nome);
+  Future<bool> deleteCategoriaIfUnused(String nome) =>
+      _DatabaseCategories(this).deleteCategoriaIfUnused(nome);
   Future<bool> renameCategoriaDb(String oldName, String newName) =>
       _DatabaseCategories(this).renameCategoriaDb(oldName, newName);
 
-  Future<int> insertCard(FedeltaCard card) => _DatabaseCards(this).insertCard(card);
+  Future<int> insertCard(FedeltaCard card) =>
+      _DatabaseCards(this).insertCard(card);
   Future<List<FedeltaCard>> getAllCards() => _DatabaseCards(this).getAllCards();
-  Future<int> updateCard(FedeltaCard card) => _DatabaseCards(this).updateCard(card);
+  Future<int> updateCard(FedeltaCard card) =>
+      _DatabaseCards(this).updateCard(card);
   Future<void> updateCardsOrder(List<FedeltaCard> orderedCards) =>
       _DatabaseCards(this).updateCardsOrder(orderedCards);
   Future<int> deleteCard(int id) => _DatabaseCards(this).deleteCard(id);

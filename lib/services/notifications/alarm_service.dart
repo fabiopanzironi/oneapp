@@ -1,13 +1,17 @@
 import 'dart:convert';
+
 import 'package:flutter/services.dart';
+
 import '../../utils/in_flight.dart';
 import '../../utils/attivita_form_utils.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+
 import '../../models/scadenza.dart';
 import '../database/database_helper.dart';
 
@@ -20,14 +24,17 @@ class AlarmService {
   static final AlarmService instance = AlarmService._();
 
   static const String _prefRepeatExpiredKey = 'oneapp_repeat_expired_alarms_v1';
-  static const String _prefMultiAlertStartupKey = 'oneapp_multi_alarm_startup_v1';
+  static const String _prefMultiAlertStartupKey =
+      'oneapp_multi_alarm_startup_v1';
 
-  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
   final _initializing = InFlight<void>();
   bool _initialized = false;
   bool _tzInitialized = false;
   static const _native = MethodChannel('ainapp/android_alerts');
-  bool get isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   Future<void> _androidQueue = Future<void>.value();
   final ValueNotifier<String?> androidError = ValueNotifier<String?>(null);
 
@@ -41,24 +48,45 @@ class AlarmService {
         for (final s in all) {
           if (s.id == null || !s.attiva || s.eseguita) continue;
           final time = _parseOraSveglia(s.oraSveglia);
-          final due = DateTime(s.dataScadenza.year, s.dataScadenza.month,
-              s.dataScadenza.day, time.hour, time.minute);
-          void add(int offset, DateTime when, String title, String body,
-              {bool alarm = false, bool daily = false, bool advance = false}) {
+          final due = DateTime(
+            s.dataScadenza.year,
+            s.dataScadenza.month,
+            s.dataScadenza.day,
+            time.hour,
+            time.minute,
+          );
+          void add(
+            int offset,
+            DateTime when,
+            String title,
+            String body, {
+            bool alarm = false,
+            bool daily = false,
+            bool advance = false,
+          }) {
             jobs.add({
               'id': _notificationIdFor(s.id!, offset: offset),
               'activityId': s.id,
               'title': title,
               'body': body,
-              'year': when.year, 'month': when.month, 'day': when.day,
-              'hour': when.hour, 'minute': when.minute,
-              'alarm': alarm, 'daily': daily,
-              if (advance) 'advanceDue': {
-                'year': due.year, 'month': due.month, 'day': due.day,
-                'hour': due.hour, 'minute': due.minute,
-              },
+              'year': when.year,
+              'month': when.month,
+              'day': when.day,
+              'hour': when.hour,
+              'minute': when.minute,
+              'alarm': alarm,
+              'daily': daily,
+              if (advance)
+                'advanceDue': {
+                  'year': due.year,
+                  'month': due.month,
+                  'day': due.day,
+                  'hour': due.hour,
+                  'minute': due.minute,
+                },
             });
           }
+
           // Una notifica ordinaria alla scadenza, anche senza sveglia.
           add(3, due, 'Scadenza: ${s.titolo}', _dueAlarmBody(s));
           if (s.svegliaAnticipoAttiva) {
@@ -66,8 +94,14 @@ class AlarmService {
             add(1, when, s.titolo, _advanceAlarmBody(s, when), advance: true);
           }
           if (s.svegliaAttiva) {
-            add(0, due, 'Sveglia: ${s.titolo}', _dueAlarmBody(s),
-                alarm: true, daily: repeat);
+            add(
+              0,
+              due,
+              'Sveglia: ${s.titolo}',
+              _dueAlarmBody(s),
+              alarm: true,
+              daily: repeat,
+            );
           }
         }
         await _native.invokeMethod<void>('replace', jsonEncode(jobs));
@@ -92,7 +126,8 @@ class AlarmService {
     try {
       final raw = await _native.invokeMethod<String>('pending');
       return (jsonDecode(raw ?? '[]') as List)
-          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
     } catch (e) {
       debugPrint('Lettura sveglie Android: $e');
       return [];
@@ -117,8 +152,10 @@ class AlarmService {
     if (!isAndroid) return;
     await init();
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await android?.requestNotificationsPermission();
     } catch (e) {
       debugPrint('Richiesta notifiche Android: $e');
@@ -137,7 +174,6 @@ class AlarmService {
       debugPrint('Impostazioni Android: $e');
     }
   }
-
 
   Future<bool> getRipetiSveglieScadute() async {
     final prefs = await SharedPreferences.getInstance();
@@ -169,7 +205,9 @@ class AlarmService {
         tzdata.initializeTimeZones();
         _tzInitialized = true;
       }
-      const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const androidSettings = AndroidInitializationSettings(
+        '@mipmap/ic_launcher',
+      );
       const darwinSettings = DarwinInitializationSettings();
       const initSettings = InitializationSettings(
         android: androidSettings,
@@ -192,9 +230,10 @@ class AlarmService {
     try {
       await init();
       await cancelAlarmForScadenza(s.id!);
-      if (!s.attiva || s.eseguita) return;
+      if (s.nelCestino || !s.attiva || s.eseguita) return;
 
-      final ripetiScadute = ripetiScaduteOverride ?? await getRipetiSveglieScadute();
+      final ripetiScadute =
+          ripetiScaduteOverride ?? await getRipetiSveglieScadute();
       final groupKey = 'oneapp_alarms_${_normalizeOra(s.oraSveglia)}';
       final now = tz.TZDateTime.now(tz.local);
       final ora = _parseOraSveglia(s.oraSveglia);
@@ -254,7 +293,10 @@ class AlarmService {
           ora.hour,
           ora.minute,
         );
-        final anticipoRaw = notificationAdvanceTime(baseScad, s.minutiAnticipoSveglia);
+        final anticipoRaw = notificationAdvanceTime(
+          baseScad,
+          s.minutiAnticipoSveglia,
+        );
         final anticipoDt = tz.TZDateTime(
           tz.local,
           anticipoRaw.year,
@@ -316,16 +358,21 @@ class AlarmService {
     if (kIsWeb) return;
     if (isAndroid) return _syncAndroid();
     try {
-      final scadenze = await DatabaseHelper.instance.getAllScadenze();
+      final scadenze = await DatabaseHelper.instance.getAllScadenze(
+        includeTrash: true,
+      );
       final ripetiScadute = await getRipetiSveglieScadute();
 
       await init();
       for (final s in scadenze) {
         if (s.id == null) continue;
-        if (!s.attiva || s.eseguita) {
+        if (s.nelCestino || !s.attiva || s.eseguita) {
           await cancelAlarmForScadenza(s.id!);
         } else {
-          await scheduleAlarmForScadenza(s, ripetiScaduteOverride: ripetiScadute);
+          await scheduleAlarmForScadenza(
+            s,
+            ripetiScaduteOverride: ripetiScadute,
+          );
         }
       }
     } catch (_) {}

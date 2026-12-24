@@ -27,7 +27,10 @@ mixin _DashboardControls on _DashboardStateBase {
         ),
         filled: true,
         fillColor: Colors.grey.shade50,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: Colors.grey.shade300),
@@ -45,7 +48,9 @@ mixin _DashboardControls on _DashboardStateBase {
   }
 
   @override
-  Widget _buildMultiAlarmDashboardBanner(List<GruppoSveglieOrario> gruppiMultipli) {
+  Widget _buildMultiAlarmDashboardBanner(
+    List<GruppoSveglieOrario> gruppiMultipli,
+  ) {
     final primo = gruppiMultipli.first;
     final titoli = primo.scadenze.map((s) => s.titolo).join(' • ');
 
@@ -65,7 +70,11 @@ mixin _DashboardControls on _DashboardStateBase {
               color: Colors.white,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.notifications_active, color: _rossoScadutaBordo, size: 24),
+            child: const Icon(
+              Icons.notifications_active,
+              color: _rossoScadutaBordo,
+              size: 24,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -101,7 +110,8 @@ mixin _DashboardControls on _DashboardStateBase {
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             ),
-            onPressed: () => _apriDialogDettaglioSveglieMultiple(gruppiMultipli),
+            onPressed: () =>
+                _apriDialogDettaglioSveglieMultiple(gruppiMultipli),
             child: const Text('Gestisci', style: TextStyle(fontSize: 12.5)),
           ),
         ],
@@ -114,15 +124,16 @@ mixin _DashboardControls on _DashboardStateBase {
     required int scaduteCount,
     required int eseguiteCount,
   }) => StatoFilterBar(
-      filter: _filtroStato,
-      showCompleted: _mostraEseguite,
-      scaduteCount: scaduteCount,
-      eseguiteCount: eseguiteCount,
-      onChanged: (filter, showCompleted) => setState(() {
-        _filtroStato = filter;
-        _mostraEseguite = showCompleted;
-      }),
-    );
+    filter: _filtroStato,
+    showCompleted: _mostraEseguite,
+    scaduteCount: scaduteCount,
+    eseguiteCount: eseguiteCount,
+    deletedCount: _deletedActivities.length,
+    onChanged: (filter, showCompleted) => setState(() {
+      _filtroStato = filter;
+      _mostraEseguite = showCompleted;
+    }),
+  );
 
   @override
   Widget _summaryCard(
@@ -147,7 +158,11 @@ mixin _DashboardControls on _DashboardStateBase {
               Expanded(
                 child: Text(
                   title,
-                  style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               if (scaduteCount > 0)
@@ -158,7 +173,10 @@ mixin _DashboardControls on _DashboardStateBase {
                     _mostraEseguite = false;
                   }),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: _rossoScadutaBordo,
                       borderRadius: BorderRadius.circular(12),
@@ -176,12 +194,23 @@ mixin _DashboardControls on _DashboardStateBase {
             ],
           ),
           const SizedBox(height: 6),
-          Text(value, style: TextStyle(color: accent, fontSize: 24, fontWeight: FontWeight.bold)),
+          Text(
+            value,
+            style: TextStyle(
+              color: accent,
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           if (extraInfo != null) ...[
             const SizedBox(height: 6),
             Text(
               extraInfo,
-              style: TextStyle(color: accent.withValues(alpha: 0.85), fontSize: 12, fontWeight: FontWeight.w500),
+              style: TextStyle(
+                color: accent.withValues(alpha: 0.85),
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ],

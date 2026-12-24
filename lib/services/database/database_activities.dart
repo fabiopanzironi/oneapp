@@ -42,13 +42,17 @@ class _DatabaseActivities {
     return '';
   }
 
-  Future<Map<String, Object?>> _sanitizeScadenzaMap(Database db, Scadenza s) async {
+  Future<Map<String, Object?>> _sanitizeScadenzaMap(
+    Database db,
+    Scadenza s,
+  ) async {
     final colsInfo = await _owner._ensureScadenzeColumns(db);
     return _mapScadenzaForColumns(colsInfo, s);
   }
 
   Map<String, Object?> _mapScadenzaForColumns(
-    List<Map<String, Object?>> colsInfo, Scadenza s,
+    List<Map<String, Object?>> colsInfo,
+    Scadenza s,
   ) {
     final rawMap = s.toMap()..remove('id');
     final sanitized = <String, Object?>{};
@@ -106,17 +110,26 @@ class _DatabaseActivities {
 
   Future<Scadenza?> getScadenzaById(int id) async {
     final db = await _owner.database;
-    final rows = await db.query('scadenze', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await db.query(
+      'scadenze',
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
     return _scadenzaFromDbRow(rows.first);
   }
 
-  Future<List<Scadenza>> getAllScadenze() async {
+  Future<List<Scadenza>> getAllScadenze({bool includeTrash = false}) async {
     final db = await _owner.database;
     final cols = await db.rawQuery('PRAGMA table_info(scadenze)');
     final hasSnake = cols.any((c) => c['name'] == 'data_scadenza');
     final orderCol = hasSnake ? 'data_scadenza' : 'dataScadenza';
-    final rows = await db.query('scadenze', orderBy: '$orderCol ASC, id ASC');
+    final rows = await db.query(
+      'scadenze',
+      where: includeTrash ? null : 'deleted_at IS NULL',
+      orderBy: '$orderCol ASC, id ASC',
+    );
     return rows.map(_scadenzaFromDbRow).toList();
   }
 
@@ -124,15 +137,47 @@ class _DatabaseActivities {
     if (s.id == null) return 0;
     final db = await _owner.database;
     final filteredMap = await _sanitizeScadenzaMap(db, s);
-    final count = await db.update('scadenze', filteredMap, where: 'id = ?', whereArgs: [s.id]);
+    final count = await db.update(
+      'scadenze',
+      filteredMap,
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [s.id],
+    );
     _owner._notifyDbChanged();
     return count;
   }
 
   Future<int> deleteScadenza(int id) async {
     final db = await _owner.database;
-    final count = await db.delete('scadenze', where: 'id = ?', whereArgs: [id]);
-    _owner._notifyDbChanged();
+    final count = await db.update(
+      'scadenze',
+      {'deleted_at': DateTime.now().toUtc().toIso8601String(), 'synced': 0},
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+    );
+    if (count > 0) _owner._notifyDbChanged();
+    return count;
+  }
+
+  Future<List<Scadenza>> getCestino() async {
+    final db = await _owner.database;
+    final rows = await db.query(
+      'scadenze',
+      where: 'deleted_at IS NOT NULL',
+      orderBy: 'deleted_at DESC, id DESC',
+    );
+    return rows.map(_scadenzaFromDbRow).toList();
+  }
+
+  Future<int> restoreScadenza(int id) async {
+    final db = await _owner.database;
+    final count = await db.update(
+      'scadenze',
+      {'deleted_at': null, 'synced': 0},
+      where: 'id = ? AND deleted_at IS NOT NULL',
+      whereArgs: [id],
+    );
+    if (count > 0) _owner._notifyDbChanged();
     return count;
   }
 }

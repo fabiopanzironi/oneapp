@@ -10,8 +10,8 @@ mixin _DashboardActivityTile on _DashboardStateBase {
       scaduta
           ? Icons.warning_amber_rounded
           : (((s.svegliaAttiva || s.svegliaAnticipoAttiva) && s.attiva)
-              ? Icons.alarm
-              : (s.isEntrata ? Icons.arrow_downward : Icons.credit_card)),
+                ? Icons.alarm
+                : (s.isEntrata ? Icons.arrow_downward : Icons.credit_card)),
       color: tint,
       size: 34,
     );
@@ -20,7 +20,11 @@ mixin _DashboardActivityTile on _DashboardStateBase {
         ? s.imagePath!.trim()
         : _categoryIcons[s.categoria.trim().toLowerCase()];
     if (path == null || path.trim().isEmpty) {
-      return SizedBox(width: 44, height: 44, child: Center(child: fallbackIcon));
+      return SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(child: fallbackIcon),
+      );
     }
 
     final isAsset = _isAssetPath(path);
@@ -52,6 +56,72 @@ mixin _DashboardActivityTile on _DashboardStateBase {
     }
 
     return SizedBox(width: 44, height: 44, child: Center(child: imgWidget));
+  }
+
+  @override
+  Widget _deletedActivityTile(Scadenza s) {
+    final df = DateFormat('dd/MM/yyyy');
+    final deleted = s.deletedAt?.toLocal();
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: Colors.grey.shade300),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+        child: Row(
+          children: [
+            Opacity(opacity: 0.65, child: _leadingScadenza(s)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.titolo,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${s.categoria} • Scade ${df.format(s.dataScadenza)}',
+                    style: const TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  if (deleted != null)
+                    Text(
+                      'Eliminata il ${df.format(deleted)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Ripristina ${s.titolo}',
+              style: IconButton.styleFrom(
+                foregroundColor: kAppPrimary,
+                side: const BorderSide(color: Color(0xFFC6D9F4)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              onPressed: _restoring.contains(s.id)
+                  ? null
+                  : () => _restoreFromTrash(s),
+              icon: const Icon(Icons.restore),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -105,7 +175,9 @@ mixin _DashboardActivityTile on _DashboardStateBase {
                             style: TextStyle(
                               fontSize: 17.5,
                               fontWeight: FontWeight.w700,
-                              color: scaduta ? _rossoScadutaTesto : Colors.black87,
+                              color: scaduta
+                                  ? _rossoScadutaTesto
+                                  : Colors.black87,
                               decoration: (s.eseguita || !s.attiva)
                                   ? TextDecoration.lineThrough
                                   : null,
@@ -115,7 +187,10 @@ mixin _DashboardActivityTile on _DashboardStateBase {
                         if (scaduta) ...[
                           const SizedBox(width: 6),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
                               color: _rossoScadutaBordo,
                               borderRadius: BorderRadius.circular(8),
@@ -139,15 +214,23 @@ mixin _DashboardActivityTile on _DashboardStateBase {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: scaduta ? _rossoScadutaTesto : Colors.grey.shade700,
-                        fontWeight: scaduta ? FontWeight.w600 : FontWeight.normal,
+                        color: scaduta
+                            ? _rossoScadutaTesto
+                            : Colors.grey.shade700,
+                        fontWeight: scaduta
+                            ? FontWeight.w600
+                            : FontWeight.normal,
                       ),
                     ),
                     if (scaduta && s.svegliaAttiva && s.attiva) ...[
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(Icons.alarm_on, size: 14, color: _rossoScadutaBordo),
+                          const Icon(
+                            Icons.alarm_on,
+                            size: 14,
+                            color: _rossoScadutaBordo,
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             _ripetiSveglieScadute

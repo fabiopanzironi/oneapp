@@ -6,129 +6,225 @@ mixin _DashboardLayout on _DashboardStateBase {
     final now = DateTime.now();
     final oggi = DateTime(now.year, now.month, now.day);
 
-    final aperteAttive = _scadenze.where((s) => !s.eseguita && s.attiva).toList();
+    final aperteAttive = _scadenze
+        .where((s) => !s.eseguita && s.attiva)
+        .toList();
     final scaduteList = aperteAttive.where((s) => s.isScaduta).toList();
     final eseguiteList = _scadenze.where((s) => s.eseguita).toList();
 
     final inAllerta = aperteAttive.where((s) {
-      final d = DateTime(s.dataScadenza.year, s.dataScadenza.month, s.dataScadenza.day);
+      final d = DateTime(
+        s.dataScadenza.year,
+        s.dataScadenza.month,
+        s.dataScadenza.day,
+      );
       return d.difference(oggi).inDays <= 7;
     }).length;
 
-    final gruppiSveglieOggi = AlarmService.instance.raggruppaSveglieAttiveOggiPerOrario(
-      _scadenze,
-      ripetiScadute: _ripetiSveglieScadute,
-    );
+    final gruppiSveglieOggi = AlarmService.instance
+        .raggruppaSveglieAttiveOggiPerOrario(
+          _scadenze,
+          ripetiScadute: _ripetiSveglieScadute,
+        );
     final gruppiMultipli = gruppiSveglieOggi.where((g) => g.count > 1).toList();
 
-    final filtrate = _scadenze.where((s) {
-      if (_filtroCategoria != 'Tutte' && s.categoria != _filtroCategoria) {
-        return false;
-      }
-      if (!_corrispondeRicerca(s)) {
-        return false;
-      }
+    final viewingTrash = _filtroStato == FiltroStatoReminder.eliminate;
+    final filtrate =
+        (viewingTrash ? _deletedActivities : _scadenze).where((s) {
+          if (viewingTrash) return _corrispondeRicerca(s);
+          if (_filtroCategoria != 'Tutte' && s.categoria != _filtroCategoria) {
+            return false;
+          }
+          if (!_corrispondeRicerca(s)) {
+            return false;
+          }
 
-      if (s.eseguita) {
-        return _filtroStato == FiltroStatoReminder.eseguite || _mostraEseguite;
-      }
+          if (s.eseguita) {
+            return _filtroStato == FiltroStatoReminder.eseguite ||
+                _mostraEseguite;
+          }
 
-      switch (_filtroStato) {
-        case FiltroStatoReminder.tutte:
-          return true;
-        case FiltroStatoReminder.attive:
-          return s.attiva && !s.isScaduta;
-        case FiltroStatoReminder.scadute:
-          return s.attiva && s.isScaduta;
-        case FiltroStatoReminder.eseguite:
-          return false;
-      }
-    }).toList()
-      ..sort((a, b) {
-        if (a.isScaduta != b.isScaduta) {
-          return a.isScaduta ? -1 : 1;
-        }
-        return a.dataScadenza.compareTo(b.dataScadenza);
-      });
+          switch (_filtroStato) {
+            case FiltroStatoReminder.tutte:
+              return true;
+            case FiltroStatoReminder.attive:
+              return s.attiva && !s.isScaduta;
+            case FiltroStatoReminder.scadute:
+              return s.attiva && s.isScaduta;
+            case FiltroStatoReminder.eseguite:
+            case FiltroStatoReminder.eliminate:
+              return false;
+          }
+        }).toList()..sort((a, b) {
+          if (viewingTrash) return b.deletedAt!.compareTo(a.deletedAt!);
+          if (a.isScaduta != b.isScaduta) {
+            return a.isScaduta ? -1 : 1;
+          }
+          return a.dataScadenza.compareTo(b.dataScadenza);
+        });
 
     final headerItems = <Widget>[
-            if (AlarmService.instance.isAndroid)
-              ValueListenableBuilder<String?>(
-                valueListenable: AlarmService.instance.androidError,
-                builder: (context, error, _) {
-                  final missing = _androidAlertStatus.values.any((v) => !v);
-                  if (!missing && error == null) return const SizedBox.shrink();
-                  return Card(
-                    color: const Color(0xFFFFF3E0),
-                    child: ListTile(
-                      leading: const Icon(Icons.warning_amber_rounded),
-                      title: const Text('Verifica notifiche e sveglie Android'),
-                      subtitle: Text(error ?? 'Abilita i permessi necessari per ricevere tutti gli avvisi.'),
-                      trailing: const Icon(Icons.settings),
-                      onTap: _apriDialogImpostazioniAvvisi,
-                    ),
-                  );
-                },
-              ),
-            if (_ricercaAperta) ...[
-              _buildCampoRicercaTop(),
-              const SizedBox(height: 12),
-            ],
-            if (gruppiMultipli.isNotEmpty) ...[
-              _buildMultiAlarmDashboardBanner(gruppiMultipli),
-              const SizedBox(height: 12),
-            ],
-            _summaryCard(
-              'In allerta (entro 7 giorni)',
-              '$inAllerta',
-              const Color(0xFFE3F2FD),
-              kAppPrimary,
-              scaduteCount: scaduteList.length,
-              extraInfo: _loading
-                  ? 'Caricamento...'
-                  : 'Categorie: ${_categorie.length} • Attive: ${aperteAttive.length} • Eseguite nascoste: ${eseguiteList.length}',
-            ),
-            const SizedBox(height: 12),
-            _buildStatoFilterBar(
-              scaduteCount: scaduteList.length,
-              eseguiteCount: eseguiteList.length,
-            ),
-            const SizedBox(height: 14),
-    ];
-    final emptyState = filtrate.isEmpty ?
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey.shade200),
+      if (AlarmService.instance.isAndroid)
+        ValueListenableBuilder<String?>(
+          valueListenable: AlarmService.instance.androidError,
+          builder: (context, error, _) {
+            final missing = _androidAlertStatus.values.any((v) => !v);
+            if (!missing && error == null) return const SizedBox.shrink();
+            return Card(
+              color: const Color(0xFFFFF3E0),
+              child: ListTile(
+                leading: const Icon(Icons.warning_amber_rounded),
+                title: const Text('Verifica notifiche e sveglie Android'),
+                subtitle: Text(
+                  error ?? 'Abilita i permessi necessari per ricevere tutti gli avvisi.',
                 ),
+                trailing: const Icon(Icons.settings),
+                onTap: _apriDialogImpostazioniAvvisi,
+              ),
+            );
+          },
+        ),
+      if (_ricercaAperta) ...[
+        _buildCampoRicercaTop(),
+        const SizedBox(height: 12),
+      ],
+      if (!viewingTrash && gruppiMultipli.isNotEmpty) ...[
+        _buildMultiAlarmDashboardBanner(gruppiMultipli),
+        const SizedBox(height: 12),
+      ],
+      if (viewingTrash)
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F5F7),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              const Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.inbox_outlined, size: 48, color: kAppPrimary),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Nessuna attività visibile con i filtri attuali',
-                      textAlign: TextAlign.center,
+                    Text(
+                      'Attività eliminate',
                       style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: kAppPrimary,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF455A64),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: 4),
                     Text(
-                      _ricercaAperta && _testoRicerca.trim().isNotEmpty
-                          ? 'Nessun risultato per "${_testoRicerca.trim()}" tra descrizione e note.'
-                          : (eseguiteList.isNotEmpty && !_mostraEseguite
-                              ? 'Le attività eseguite (${eseguiteList.length}) sono nascoste di default. Usa il filtro "Eseguite" per vederle.'
-                              : 'Tocca "Nuova Scadenza" in basso per inserire un promemoria.'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.black54),
+                      'Puoi recuperarle in qualsiasi momento.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
                     ),
                   ],
                 ),
-              ) : null;
+              ),
+              Text(
+                '${_deletedActivities.length}',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF455A64),
+                ),
+              ),
+            ],
+          ),
+        )
+      else
+        _summaryCard(
+          'In allerta (entro 7 giorni)',
+          '$inAllerta',
+          const Color(0xFFE3F2FD),
+          kAppPrimary,
+          scaduteCount: scaduteList.length,
+          extraInfo: _loading
+              ? 'Caricamento...'
+              : 'Categorie: ${_categorie.length} • Attive: ${aperteAttive.length} • Eseguite nascoste: ${eseguiteList.length}',
+        ),
+      const SizedBox(height: 12),
+      _buildStatoFilterBar(
+        scaduteCount: scaduteList.length,
+        eseguiteCount: eseguiteList.length,
+      ),
+      const SizedBox(height: 14),
+      if (viewingTrash) ...[
+        const Text(
+          'Cestino',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'Le attività eliminate non generano avvisi.',
+          style: TextStyle(color: Colors.black54, fontSize: 13),
+        ),
+        const SizedBox(height: 12),
+      ],
+    ];
+    final emptyState = filtrate.isEmpty
+        ? (viewingTrash
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.delete_outline,
+                        size: 48,
+                        color: Colors.blueGrey,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _deletedActivities.isEmpty ? 'Il cestino è vuoto' : 'Nessuna attività eliminata corrisponde alla ricerca',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 48,
+                    horizontal: 20,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.inbox_outlined,
+                        size: 48,
+                        color: kAppPrimary,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Nessuna attività visibile con i filtri attuali',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: kAppPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _ricercaAperta && _testoRicerca.trim().isNotEmpty
+                            ? 'Nessun risultato per "${_testoRicerca.trim()}" tra descrizione e note.'
+                            : (eseguiteList.isNotEmpty && !_mostraEseguite
+                                  ? 'Le attività eseguite (${eseguiteList.length}) sono nascoste di default. Usa il filtro "Eseguite" per vederle.'
+                                  : 'Tocca "Nuova Scadenza" in basso per inserire un promemoria.'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ))
+        : null;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -166,7 +262,10 @@ mixin _DashboardLayout on _DashboardStateBase {
                   right: 6,
                   top: 6,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
                       color: _rossoScadutaBordo,
                       borderRadius: BorderRadius.circular(10),
@@ -235,9 +334,7 @@ mixin _DashboardLayout on _DashboardStateBase {
                       color: kAppPrimary,
                     ),
                     title: Text(
-                      registrato
-                          ? 'Account (attivo)'
-                          : 'Account / Registrati',
+                      registrato ? 'Account (attivo)' : 'Account / Registrati',
                     ),
                   ),
                 ),
@@ -246,38 +343,74 @@ mixin _DashboardLayout on _DashboardStateBase {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () => _loadData(checkStartupMultiAlarm: false),
-        child: ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: headerItems.length + (filtrate.isEmpty ? 1 : filtrate.length) + 1,
-          itemBuilder: (context, index) {
-            if (index < headerItems.length) return headerItems[index];
-            final activityIndex = index - headerItems.length;
-            if (filtrate.isEmpty && activityIndex == 0) return emptyState!;
-            if (activityIndex < filtrate.length) return _scadenzaTile(filtrate[activityIndex]);
-            return const SizedBox(height: 80);
-          },
-        ),
-      ),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewPadding.bottom + 8),
-        child: FloatingActionButton.extended(
-          onPressed: () async {
-            final created = await Navigator.of(context).push<bool>(
-              MaterialPageRoute(builder: (_) => const NuovaScadenzaScreen()),
-            );
-            if (created == true) {
-              await _loadData();
-            }
-          },
-          icon: const Icon(Icons.add),
-          label: const Text(
-            'Nuova Scadenza',
-            style: TextStyle(fontWeight: FontWeight.bold),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: RefreshIndicator(
+              onRefresh: () => _loadData(checkStartupMultiAlarm: false),
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount:
+                    headerItems.length +
+                    (filtrate.isEmpty ? 1 : filtrate.length) +
+                    1,
+                itemBuilder: (context, index) {
+                  if (index < headerItems.length) return headerItems[index];
+                  final activityIndex = index - headerItems.length;
+                  if (filtrate.isEmpty && activityIndex == 0)
+                    return emptyState!;
+                  if (activityIndex < filtrate.length) {
+                    final activity = filtrate[activityIndex];
+                    if (viewingTrash)
+                      return KeyedSubtree(
+                        key: ValueKey(activity.id),
+                        child: _deletedActivityTile(activity),
+                      );
+                    return ActivityTrashDraggable(
+                      key: ValueKey(activity.id),
+                      activity: activity,
+                      enabled: !_movingToTrash,
+                      onStarted: () => _startTrashDrag(activity),
+                      onEnded: _endTrashDrag,
+                      child: _scadenzaTile(activity),
+                    );
+                  }
+                  return const SizedBox(height: 80);
+                },
+              ),
+            ),
           ),
-        ),
+          if (_draggedActivity != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: ActivityTrashTarget(onDropped: _moveToTrash),
+            ),
+        ],
       ),
+      floatingActionButton: viewingTrash
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewPadding.bottom + 8,
+              ),
+              child: FloatingActionButton.extended(
+                onPressed: () async {
+                  final created = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => const NuovaScadenzaScreen(),
+                    ),
+                  );
+                  if (created == true) {
+                    await _loadData();
+                  }
+                },
+                icon: const Icon(Icons.add),
+                label: const Text(
+                  'Nuova Scadenza',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
     );
   }
 }
