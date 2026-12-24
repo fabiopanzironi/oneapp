@@ -26,11 +26,16 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
 
     private val channel = MethodChannel(messenger, "ainapp/offline_voice")
     private val confirmationChannel = MethodChannel(messenger, "ainapp/offline_voice_confirmation")
+    private val wizardChannel = MethodChannel(messenger, "ainapp/offline_voice_wizard")
+    // One session at a time; retain the Vosk model between guided questions.
+    @Volatile private var retainedModel: Model? = null
+    private var releaseWhenFinished = false
     private class Session(
         val reply: MethodChannel.Result,
         val events: MethodChannel,
         val prompt: String? = null,
-        val listenAfterPrompt: Boolean = true
+        val listenAfterPrompt: Boolean = true,
+        val guided: Boolean = false
     ) {
         // Only accessed on the Android main thread.
         var playback: OfflineSummaryPrompt? = null
@@ -54,20 +59,40 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                 else -> result.notImplemented()
             }
         }
-        confirmationChannel.setMethodCallHandler { call, result ->
+        installPromptChannel(confirmationChannel)
+        installPromptChannel(wizardChannel)
+    }
+
+    private fun installPromptChannel(events: MethodChannel) {
+        events.setMethodCallHandler { call, result ->
             when (call.method) {
                 "confirm" -> {
                     val prompt = call.argument<String>("prompt")
                     if (prompt.isNullOrBlank()) {
-                        result.error("voice", "Riepilogo vocale mancante.", null)
+                        result.error("voice", "Domanda vocale mancante.", null)
                     } else {
-                        begin(Session(result, confirmationChannel, prompt,
-                            call.argument<Boolean>("listen") != false))
+                        begin(Session(result, events, prompt,
+                            call.argument<Boolean>("listen") != false,
+                            events === wizardChannel || call.argument<Boolean>("guided") == true))
                     }
                 }
-                "cancel" -> requestCancel(confirmationChannel, result)
+                "cancel" -> requestCancel(events, result)
+                "releaseModel" -> {
+                    releaseModel()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun releaseModel() {
+        if (session != null) {
+            releaseWhenFinished = true
+        } else {
+            runCatching { retainedModel?.close() }
+            retainedModel = null
+            releaseWhenFinished = false
         }
     }
 
@@ -126,7 +151,12 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
     }
 
     fun cancel() {
-        val s = session ?: return
+        val s = session
+        if (s == null) {
+            releaseModel()
+            return
+        }
+        releaseWhenFinished = true
         s.cancelled = true
         s.stop = true
         s.playback?.cancel()
@@ -136,6 +166,7 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
         cancel()
         channel.setMethodCallHandler(null)
         confirmationChannel.setMethodCallHandler(null)
+        wizardChannel.setMethodCallHandler(null)
     }
 
     private fun finish(s: Session, value: String?, error: String?) {
@@ -143,6 +174,7 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
             if (session !== s) return@runOnUiThread
             s.playback?.cancel()
             session = null
+            if (releaseWhenFinished || s.cancelled) releaseModel()
             if (s.cancelled) s.reply.success(null)
             else if (error != null) s.reply.error("voice", error, null)
             else s.reply.success(value)
@@ -198,7 +230,9 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                 }
                 val directory = modelDirectory()
                 if (!s.cancelled) {
-                    val activeModel = Model(directory.absolutePath)
+                    val activeModel = if (s.guided) {
+                        retainedModel ?: Model(directory.absolutePath).also { retainedModel = it }
+                    } else Model(directory.absolutePath)
                     model = activeModel
                     val activeRecognizer = Recognizer(activeModel, RATE.toFloat())
                     recognizer = activeRecognizer
@@ -218,7 +252,10 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                         val samples = ShortArray(1600)
                         val maxDurationMs = if (s.prompt == null) 45000L else 15000L
                         val deadline = SystemClock.elapsedRealtime() + maxDurationMs
-                        val silence = VoiceSilenceDetector(RATE)
+                        val silence = VoiceSilenceDetector(
+                            RATE, initialSilenceMs = 5000,
+                            trailingSilenceMs = if (s.guided) 2000 else 5000
+                        )
                         var nextLevel = 0L
                         fun append(json: String) {
                             val part = JSONObject(json).optString("text").trim()
@@ -245,8 +282,8 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                                     append(activeRecognizer.result)
                                 }
                                 // A Vosk segment boundary is not the end of dictation.
-                                // Only five consecutive seconds below the audio threshold
-                                // (or the existing manual stop / safety limit) end listening.
+                                // Five seconds to begin, then two seconds of silence for
+                                // guided answers; retain the old timeout for legacy dictation.
                                 if (silenceReached) break
                             }
                         }
@@ -274,7 +311,7 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                 runCatching { recorder?.stop() }
                 runCatching { recorder?.release() }
                 runCatching { recognizer?.close() }
-                runCatching { model?.close() }
+                if (!s.guided) runCatching { model?.close() }
                 finish(s, text, error)
             }
         }.start()

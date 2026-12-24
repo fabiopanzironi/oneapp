@@ -7,12 +7,15 @@ mixin _NewActivityVoice on _NewActivityStateBase {
     FocusScope.of(context).unfocus();
     setState(() => _voiceBusy = true);
     try {
-      final transcript = await recordOfflineActivity(context);
-      if (!mounted || transcript == null) return;
+      final reference = DateTime.now();
+      final guidedDraft = await recordGuidedActivity(
+        context,
+        reference: reference,
+      );
+      if (!mounted || guidedDraft == null || !guidedDraft.complete) return;
       final categories = List<String>.of(_categorie);
       final defaultCategory =
           _categoria ?? (categories.isEmpty ? 'Altro' : categories.first);
-      final reference = DateTime.now();
       final systemImages = await _loadSystemActivityImages();
       final categoryImages = await CategoryService.instance.getAllCategoryIcons(
         categories: {...categories, defaultCategory},
@@ -21,9 +24,7 @@ mixin _NewActivityVoice on _NewActivityStateBase {
       final selected = await showVoiceBottomSheet<_VoiceReviewResult>(
         context: context,
         builder: (_) => _VoiceActivityReview(
-          transcript: transcript,
-          categories: categories,
-          reference: reference,
+          guidedDraft: guidedDraft,
           defaultCategory: defaultCategory,
           systemImages: systemImages,
           categoryImages: categoryImages,
@@ -67,6 +68,7 @@ mixin _NewActivityVoice on _NewActivityStateBase {
           SnackBar(content: Text('Impossibile completare la dettatura: $e')),
         );
     } finally {
+      await releaseGuidedVoiceModel();
       if (mounted) setState(() => _voiceBusy = false);
     }
   }
@@ -80,9 +82,7 @@ class _VoiceReviewResult {
 }
 
 class _VoiceActivityReview extends StatefulWidget {
-  final String transcript;
-  final List<String> categories;
-  final DateTime reference;
+  final VoiceActivityDraft guidedDraft;
   final String defaultCategory;
   final List<String> systemImages;
   final Map<String, String> categoryImages;
@@ -98,9 +98,7 @@ class _VoiceActivityReview extends StatefulWidget {
   final int attachments;
 
   const _VoiceActivityReview({
-    required this.transcript,
-    required this.categories,
-    required this.reference,
+    required this.guidedDraft,
     required this.defaultCategory,
     required this.systemImages,
     required this.categoryImages,
@@ -121,10 +119,6 @@ class _VoiceActivityReview extends StatefulWidget {
 }
 
 class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
-  late final TextEditingController _transcript = TextEditingController(
-    text: widget.transcript,
-  );
-
   static const _confirmationChannel = MethodChannel(
     'ainapp/offline_voice_confirmation',
   );
@@ -133,11 +127,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
   int _confirmationGeneration = 0;
   String _voiceStatus = 'Preparazione del riepilogo vocale…';
 
-  VoiceActivityDraft _currentDraft() => VoiceActivityParser.parse(
-    _transcript.text,
-    now: widget.reference,
-    categories: widget.categories,
-  );
+  VoiceActivityDraft _currentDraft() => widget.guidedDraft;
 
   String? _imageForDraft(VoiceActivityDraft draft) {
     final category = draft.category ?? widget.defaultCategory;
@@ -208,6 +198,7 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
           {
             'prompt': attempt == 0 ? _summary(draft) : 'Non ho compreso la risposta. Confermi l’inserimento? Rispondi sì oppure no.',
             'listen': draft.complete,
+            'guided': true,
           },
         );
         if (!isCurrent()) return;
@@ -305,7 +296,6 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
             .catchError((Object _) {}),
       );
     }
-    _transcript.dispose();
     super.dispose();
   }
 
@@ -470,36 +460,6 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            readOnly: _confirming || _closingReview,
-            controller: _transcript,
-            key: const ValueKey('voice-transcript'),
-            maxLines: 4,
-            minLines: 2,
-            onChanged: (_) => setState(
-              () => _voiceStatus = 'Testo modificato. Ripeti il riepilogo o conferma manualmente.',
-            ),
-            style: const TextStyle(fontSize: 14, color: Color(0xFF334155)),
-            decoration: InputDecoration(
-              labelText: 'Testo riconosciuto (modificabile)',
-              suffixIcon: const Icon(
-                Icons.edit_outlined,
-                size: 19,
-                color: muted,
-              ),
-              alignLabelWithHint: true,
-              filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFD2DBE6)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -546,6 +506,23 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
           ),
           const SizedBox(height: 14),
           pair(dateField, timeField),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            key: const ValueKey('voice-confirm-save'),
+            onPressed: !_closingReview && draft.complete
+                ? () => _finishReview(_reviewResult(draft, true))
+                : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: blue,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(48),
+            ),
+            icon: const Icon(Icons.check),
+            label: const Text(
+              'Conferma e salva',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
           const SizedBox(height: 13),
           pair(categoryField, amountField),
           const SizedBox(height: 10),
@@ -599,22 +576,6 @@ class _VoiceActivityReviewState extends State<_VoiceActivityReview> {
           const SizedBox(height: 20),
           pair(cancel, edit),
           const SizedBox(height: 8),
-          FilledButton.icon(
-            key: const ValueKey('voice-confirm-save'),
-            onPressed: draft.complete && !_closingReview
-                ? () => _finishReview(_reviewResult(draft, true))
-                : null,
-            style: FilledButton.styleFrom(
-              backgroundColor: blue,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(48),
-            ),
-            icon: const Icon(Icons.check),
-            label: const Text(
-              'Conferma e salva',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
         ],
       ),
     );

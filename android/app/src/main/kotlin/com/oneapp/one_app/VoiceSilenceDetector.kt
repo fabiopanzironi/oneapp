@@ -8,19 +8,24 @@ import kotlin.math.sqrt
  */
 internal class VoiceSilenceDetector(
     sampleRate: Int,
-    private val quietThreshold: Double = 0.008
+    private val quietThreshold: Double = 0.008,
+    initialSilenceMs: Int = 5000,
+    trailingSilenceMs: Int = 5000
 ) {
-    private val requiredQuietSamples = sampleRate.toLong() * 5
+    private val initialQuietSamples = sampleRate.toLong() * initialSilenceMs / 1000
+    private val trailingQuietSamples = sampleRate.toLong() * trailingSilenceMs / 1000
+    private var speechSeen = false
     private var quietSamples = 0L
 
     fun observe(rms: Double, count: Int): Boolean {
         if (count <= 0) return false
         if (rms >= quietThreshold) {
+            speechSeen = true
             quietSamples = 0
         } else {
             quietSamples += count
         }
-        return quietSamples >= requiredQuietSamples
+        return quietSamples >= (if (speechSeen) trailingQuietSamples else initialQuietSamples)
     }
 
     companion object {

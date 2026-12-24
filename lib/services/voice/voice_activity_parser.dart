@@ -117,6 +117,130 @@ class VoiceActivityParser {
   static String _capital(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
+  /// Guided entry keeps each answer in its own field rather than joining
+  /// questions and answers into one free-form sentence.
+  static String guidedTitle(String answer, {required DateTime now}) {
+    final rawTitle = answer.trim().replaceFirst(
+      RegExp(
+        r"^(?:(?:il\s+)?titolo\s+(?:e|è)\s+|titolo\s*:\s*)",
+        caseSensitive: false,
+      ),
+      '',
+    );
+    final cleaned = parse(rawTitle, now: now, categories: const []).title;
+    if (RegExp(
+          r'^non\s+(creare|salvare|inserire|aggiungere|registrare)',
+          caseSensitive: false,
+        ).hasMatch(cleaned) ||
+        const {
+          'per',
+          'si',
+          'no',
+          'annulla',
+          'annullare',
+          'attivita',
+          'titolo',
+          'non lo so',
+        }.contains(_fold(cleaned).trim()))
+      return '';
+    // A booking request is represented by its subject, not its command.
+    final subject = cleaned
+        .replaceFirst(
+          RegExp(
+            r'^(?:prenotare|prenenotare|prenota|prenotazione)(?:\s+(?:il|la|un|una|del|della))?\s+',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .trim();
+    return _capital(subject);
+  }
+
+  static DateTime? guidedDate(String answer, {required DateTime now}) {
+    if (RegExp(r'\b(?:non|oppure)\b').hasMatch(_fold(answer))) return null;
+    final parsed = parse(
+      'Attività ${answer.trim()}',
+      now: now,
+      categories: const [],
+    );
+    final date = parsed.date;
+    final today = DateTime(now.year, now.month, now.day);
+    if (date == null ||
+        date.isBefore(today) ||
+        parsed.issues.any(
+          (issue) => issue != 'Manca un orario riconoscibile.',
+        )) {
+      return null;
+    }
+    return date;
+  }
+
+  static (int, int)? guidedTime(String answer) {
+    final input = _fold(answer.trim())
+        .replaceAll(RegExp(r'[.!?;,]+$'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final pattern = RegExp(
+      r"^(?:alle\s+|all['’]\s*|ore\s+|le\s+|a\s+)?(" +
+          _num +
+          r')(?:(?:\s+e\s+|:|\.|\s+)(un quarto|mezza|mezzo|zero\s+' +
+          _num +
+          '|' +
+          _num +
+          r'))?' +
+          r'(?:\s+(di mattina|del mattino|di sera|di pomeriggio|del pomeriggio))?' +
+          r'(?:\s+in punto)?$',
+    );
+    final match = pattern.firstMatch(input);
+    if (match == null) return null;
+    var hour = _number(match[1])!;
+    final minuteText = match[2];
+    final minute = minuteText == 'mezza' || minuteText == 'mezzo'
+        ? 30
+        : minuteText == 'un quarto'
+        ? 15
+        : _number(minuteText?.replaceFirst(RegExp(r'^zero\s+'), '')) ?? 0;
+    final period = match[3] ?? '';
+    if ((period.contains('sera') || period.contains('pomeriggio')) && hour < 12)
+      hour += 12;
+    if (period.contains('mattin') && hour == 12) hour = 0;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return (hour, minute);
+  }
+
+  static VoiceActivityDraft guidedDraft({
+    required String titleAnswer,
+    required String dateAnswer,
+    required String timeAnswer,
+    required DateTime now,
+  }) {
+    final title = guidedTitle(titleAnswer, now: now);
+    final date = guidedDate(dateAnswer, now: now);
+    final time = guidedTime(timeAnswer);
+    final issues = <String>[
+      if (title.isEmpty) 'Manca il titolo.',
+      if (date == null) 'Data non riconosciuta o già trascorsa.',
+      if (time == null) 'Orario non riconosciuto o non valido.',
+      if (date != null &&
+          time != null &&
+          DateTime(
+            date.year,
+            date.month,
+            date.day,
+            time.$1,
+            time.$2,
+          ).isBefore(now))
+        'La data e l’orario risultano già trascorsi.',
+    ];
+    return VoiceActivityDraft(
+      title: title,
+      date: date,
+      hour: time?.$1,
+      minute: time?.$2,
+      issues: issues,
+    );
+  }
+
   static VoiceActivityDraft parse(
     String input, {
     required DateTime now,
@@ -287,7 +411,7 @@ class VoiceActivityParser {
     var title = remainder.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
     title = title.replaceFirst(
       RegExp(
-        r"^(?:per favore\s+)?(?:crea|aggiungi|inserisci|registra)\s+(?:(?:una|un)\s+)?(?:(?:nuova\s+)?(?:attivit[aà]|scadenza|promemoria)(?:\s+|$)(?:per\s+)?)?",
+        r"^(?:per favore\s+)?(?:crea|aggiungi|inserisci|registra)\s+(?:(?:questa|questo|una|un|la|il)\s+)?(?:(?:nuov[ao]\s+)?(?:attivit[aà]|scadenza|promemoria)(?:\s+|$)(?:per\s+)?)?",
         caseSensitive: false,
       ),
       '',

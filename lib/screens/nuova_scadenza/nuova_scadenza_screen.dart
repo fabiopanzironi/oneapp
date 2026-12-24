@@ -8,6 +8,7 @@ import '../../services/activities/activity_image_selector.dart';
 import '../../services/assets/asset_image_catalog.dart';
 import '../../services/voice/voice_confirmation.dart';
 import '../../widgets/attivita/offline_voice_dialog.dart';
+import '../../widgets/attivita/guided_voice_dialog.dart';
 import '../../widgets/attivita/attivita_basic_fields.dart';
 import '../../widgets/attivita/attivita_alarm_section.dart';
 import '../../widgets/attivita/attivita_attachments_section.dart';

@@ -1,0 +1,56 @@
+AINAPP 1.0.13+14 - INSERIMENTO VOCALE GUIDATO
+
+Aggiornamento incrementale per Ainapp 1.0.12 gia' installata.
+Estrarre nella radice Flutter mantenendo tutti i percorsi e sovrascrivendo
+i soli file omonimi. Conservare modello Vosk, assets, firma e database.
+E' inclusa anche la correzione ProGuard/R8 per JNA (quattro classi AWT).
+Nessuna nuova dipendenza e nessuna modifica al database.
+
+  flutter pub get
+  dart tools/voice_wizard_smoke.dart
+  flutter run --release
+
+FLUSSO
+- Toccare il microfono.
+- Ainapp domanda: "Dimmi il titolo dell'attivita'."
+  Risposta: "Campo da tennis".
+- Ainapp domanda: "Per quando vuoi inserire l'attivita'?"
+  Risposta: "Domani".
+- Ainapp domanda: "Ora dimmi l'orario."
+  Risposta: "Diciotto e trenta".
+- Compare il riepilogo con immagine automatica (se non scelta manualmente).
+  Il pulsante Conferma e salva e' gia' attivo mentre il riepilogo viene letto:
+  non serve attendere che finisca. Il tap interrompe la voce e avvia il
+  salvataggio, con i controlli previsti. In alternativa rispondere si' o no.
+- Titolo, data e orario sono elaborati separatamente. Una frase con il
+  comando "Registra questa nuova attivita' per domani prenotare campo da
+  tennis" produce come titolo "Campo da tennis", non l'intera frase.
+  La data viene richiesta comunque nella domanda successiva.
+- Le impostazioni opzionali (categoria, importo, sveglia, ecc.) rimangono
+  quelle presenti nella schermata d'inserimento e sono visibili nel riepilogo.
+  Con Modifica campi si possono modificare prima del salvataggio.
+- Se una risposta non e' valida, viene ripetuta la domanda una sola volta.
+  E' possibile scrivere la risposta, tornare al passo precedente o annullare.
+  Il wizard non propone il salvataggio di date/orari mancanti o gia' trascorsi.
+
+TEMPI
+Il microfono e' attivo solo quando la domanda vocale e' terminata.
+5 secondi di silenzio iniziale: tempo per iniziare a rispondere;
+dopo aver rilevato la voce, 2 secondi consecutivi di silenzio chiudono la risposta.
+Il limite massimo di sicurezza da inizio ascolto e' 15 secondi.
+Le stesse soglie si applicano alla risposta si'/no alla conferma.
+Il modello Vosk viene mantenuto tra le domande per ridurre i tempi di attesa;
+elaborazione e avvio della sintesi possono aggiungere una breve latenza.
+La soglia PCM resta quella della 1.0.12 e dipende dal rumore dell'ambiente.
+Occorre una voce italiana Android disponibile offline; senza TTS il wizard
+permette di continuare con l'inserimento scritto.
+
+VERIFICHE
+34 controlli Dart del wizard superati, inclusa la frase richiesta.
+68 controlli Dart preesistenti (parser, riepilogo, immagini) superati.
+Analisi dei servizi vocali Dart senza problemi.
+Test Kotlin della soglia 5/2 predisposto ma non eseguito: SDK Flutter/Android
+e compilatore Kotlin assenti nell'ambiente. Compilazione APK, TTS, rumore
+ambientale, tempi reali e interazione con il dispositivo ancora da collaudare.
+
+Le modifiche alle carte fedelta' non sono incluse in questo aggiornamento.
