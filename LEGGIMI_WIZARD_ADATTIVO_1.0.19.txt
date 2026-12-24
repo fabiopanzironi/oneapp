@@ -1,0 +1,46 @@
+AINAPP 1.0.19+20 — Wizard adattivo, data e orario nella stessa risposta
+
+Aggiornamento cumulativo. Estrarre nella cartella
+C:\Applications\Ainapp\flutter_app sovrascrivendo i file esistenti.
+Non è necessario riapplicare gli aggiornamenti precedenti.
+Conservare il progetto esistente, immagini, chiavi di firma
+e modello vocale già installato:
+android/app/src/main/assets/vosk-model-small-it-0.22.zip
+
+Il wizard mantiene i tre passaggi tradizionali: titolo, data, orario.
+Alla domanda "Per quando vuoi inserire l'attività?" l'utente può
+rispondere con una data e l'orario. Quando entrambi sono validi,
+il wizard salta la terza domanda e apre direttamente lo stesso
+riepilogo con conferma vocale o manuale.
+Se l'orario manca, è ambiguo, non valido o passato, viene richiesto
+un orario valido senza confermare dati errati.
+La stessa logica vale anche per le risposte scritte nel wizard.
+Se si torna indietro e si cambia una risposta, i dati dei passaggi
+successivi vengono cancellati per evitare di usare un orario vecchio.
+
+Nuove espressioni di data (anche in dettatura libera):
+- "lunedì tra due settimane alle dieci": lunedì della settimana
+  di calendario che inizia due settimane dopo quella attuale.
+- "la prima domenica del prossimo mese alle nove e trenta":
+  calcola la prima domenica del mese successivo, una sola attività.
+- "il primo lunedì di ogni mese alle nove": conserva la ricorrenza.
+- Sono supportate anche le forme "fra", "del mese prossimo",
+  secondo/terzo/quarto/ultimo giorno della settimana del mese.
+- Gli orari con "in punto", "e zero cinque" e "le nove" sono riconosciuti.
+  Indicazioni multiple non vengono confermate automaticamente.
+
+Le impostazioni della velocità e dei tempi di ascolto restano invariate.
+
+Installazione:
+  flutter clean
+  flutter pub get
+  flutter run --release
+
+Test autonomo Dart:
+  dart tools/voice_adaptive_wizard_smoke.dart
+
+Test widget (da eseguire sul PC con Flutter):
+  flutter test test/guided_voice_adaptive_test.dart
+
+Test logica Dart eseguiti. Build release, widget test e prova delle
+effettive domande vocali da verificare sul dispositivo Android.

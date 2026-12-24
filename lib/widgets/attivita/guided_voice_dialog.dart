@@ -62,7 +62,7 @@ class _GuidedVoiceDialogState extends State<_GuidedVoiceDialog> {
   static const _labels = ['Titolo', 'Data', 'Orario'];
   static const _examples = [
     'Campo da tennis',
-    'Dopodomani, tra tre giorni o il primo lunedì di ogni mese',
+    'Lunedì tra due settimane alle 10',
     '18:30 o sei e mezza di sera',
   ];
   final _answers = ['', '', ''];
@@ -80,7 +80,13 @@ class _GuidedVoiceDialogState extends State<_GuidedVoiceDialog> {
 
   VoiceActivityDraft _draft({String? proposed}) {
     final values = [..._answers];
-    if (proposed != null) values[_step] = proposed;
+    if (proposed != null) {
+      values[_step] = proposed;
+      // Changing an answer must not reuse an old date/time from a later step.
+      for (var i = _step + 1; i < values.length; i++) {
+        values[i] = '';
+      }
+    }
     return VoiceActivityParser.guidedDraft(
       titleAnswer: values[0],
       dateAnswer: values[1],
@@ -159,8 +165,12 @@ class _GuidedVoiceDialogState extends State<_GuidedVoiceDialog> {
       return;
     }
     _answers[_step] = answer.trim();
-    if (_step == 2) {
-      final result = _draft();
+    for (var i = _step + 1; i < _answers.length; i++) {
+      _answers[i] = '';
+    }
+    final result = _draft();
+    // Data + valid time in answer 2: go directly to the shared review.
+    if ((_step == 1 || _step == 2) && result.complete) {
       ++_generation;
       setState(() {
         _busy = false;

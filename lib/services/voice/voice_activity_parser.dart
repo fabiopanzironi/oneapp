@@ -144,7 +144,7 @@ class VoiceActivityParser {
       .replaceAll('ù', 'u');
   // Longer expressions must be consumed before individual weekday tokens.
   static final _monthlyWeekdayPattern =
-      r'\b(?:(?:il|la)\s+)?(prim[oa]|second[oa]|terz[oa]|quart[oa]|ultim[oa])\s+(' +
+      r"\b(?:(?:il|la)\s+|l['’]\s*)?(prim[oa]|second[oa]|terz[oa]|quart[oa]|ultim[oa])\s+(" +
       _weekdays.join('|') +
       r')\s+(?:di\s+ogni\s+mese|ogni\s+mese|del\s+mese\s+(?:ogni mese|tutti i mesi)|di\s+tutti\s+i\s+mesi)\b';
   static int _ordinal(String word) {
@@ -224,7 +224,12 @@ class VoiceActivityParser {
     if (date == null ||
         date.isBefore(today) ||
         parsed.issues.any(
-          (issue) => issue != 'Manca un orario riconoscibile.',
+          (issue) => !const {
+            'Manca un orario riconoscibile.',
+            'Orario non valido.',
+            'Sono stati indicati più orari.',
+            'La data e l’orario risultano già trascorsi.',
+          }.contains(issue),
         ) ||
         words.any(
           (word) => !const {
@@ -239,6 +244,7 @@ class VoiceActivityParser {
             'va',
             'bene',
             'grazie',
+            'e',
           }.contains(word),
         )) {
       return null;
@@ -296,7 +302,17 @@ class VoiceActivityParser {
         : explicit.category;
     final dateDraft = _guidedDateDraft(dateAnswer, now: now);
     var date = dateDraft?.date;
-    final time = guidedTime(timeAnswer);
+    final (int, int)? embeddedTime =
+        dateDraft != null &&
+            dateDraft.hour != null &&
+            dateDraft.minute != null &&
+            !dateDraft.issues.contains('Orario non valido.') &&
+            !dateDraft.issues.contains('Sono stati indicati più orari.')
+        ? (dateDraft.hour!, dateDraft.minute!)
+        : null;
+    final time = timeAnswer.trim().isEmpty
+        ? embeddedTime
+        : guidedTime(timeAnswer);
     final recurring = MonthlyWeekdayRecurrence.fromLabel(
       dateDraft?.periodicity,
     );
@@ -673,6 +689,62 @@ class VoiceActivityParser {
       }
       mark(m);
     }
+    // A named weekday of a future calendar week denotes that weekday
+    // within the week N weeks after the present Monday.
+    final weekdayWeeksPattern =
+        r'\b(?:(?:il|la)\s+)?(' +
+        _weekdays.join('|') +
+        r')\s+(?:tra|fra)\s+(' +
+        _num +
+        r')\s+settiman[ae]\b';
+    final weeksWeekdayPattern =
+        r'\b(?:tra|fra)\s+(' +
+        _num +
+        r')\s+settiman[ae]\s+(?:(?:il|la)\s+)?(' +
+        _weekdays.join('|') +
+        r')\b';
+    void addRelativeWeekday(String weekdayName, int weeks) {
+      final weekday = _weekdays.indexOf(weekdayName) + 1;
+      if (weeks < 1 || weeks > 520) {
+        issues.add('Intervallo di settimane non valido.');
+        return;
+      }
+      dates.add(
+        DateTime(
+          now.year,
+          now.month,
+          now.day - (today.weekday - 1) + weeks * 7 + weekday - 1,
+        ),
+      );
+    }
+
+    for (final m in matches(weekdayWeeksPattern)) {
+      addRelativeWeekday(m[1]!, _number(m[2])!);
+      mark(m);
+    }
+    for (final m in matches(weeksWeekdayPattern)) {
+      addRelativeWeekday(m[2]!, _number(m[1])!);
+      mark(m);
+    }
+    // A weekday of the next month is a single date, not a recurrent event.
+    for (final m in matches(
+      r"\b(?:(?:il|la)\s+|l['’]\s*)?(prim[oa]|second[oa]|terz[oa]|quart[oa]|ultim[oa])\s+(" +
+          _weekdays.join('|') +
+          r')\s+(?:del\s+prossimo\s+mese|del\s+mese\s+prossimo|di\s+questo\s+mese|del\s+mese\s+corrente)\b',
+    )) {
+      final rule = MonthlyWeekdayRecurrence(
+        _ordinal(m[1]!),
+        _weekdays.indexOf(m[2]!) + 1,
+      );
+      final isNext = m[0]!.contains('prossimo');
+      final date = rule.inMonth(now.year, now.month + (isNext ? 1 : 0));
+      if (date.isBefore(today)) {
+        issues.add('Data già trascorsa.');
+      } else {
+        dates.add(date);
+      }
+      mark(m);
+    }
     // The next calendar week begins on Monday, not seven days from the
     // requested weekday. This is important even when today is Sunday.
     final weekPattern =
@@ -750,19 +822,21 @@ class VoiceActivityParser {
 
     final times = <List<int>>[];
     final timePattern =
-        r"\b(?:alle\s+|all['’]|ore\s+|a\s+(?=mezzogiorno|mezzanotte))(" +
+        r"\b(?:alle\s+|all['’]\s*|ore\s+|le\s+|a\s+(?=mezzogiorno|mezzanotte))(" +
         _num +
-        r')(?:(?:\s+e\s+|:|\.|\s+)(un quarto|mezza|mezzo|' +
+        r')(?:(?:\s+e\s+|:|\.|\s+)(un quarto|mezza|mezzo|zero\s+' +
+        _num +
+        '|' +
         _num +
         r')\b(?!\s+euro))?' +
-        r'(?:\s+(di mattina|del mattino|di sera|di pomeriggio|del pomeriggio))?\b';
+        r'(?:\s+(di mattina|del mattino|di sera|di pomeriggio|del pomeriggio))?(?:\s+in punto)?\b';
     for (final m in matches(timePattern)) {
       var h = _number(m[1])!;
       final min = m[2] == 'mezza' || m[2] == 'mezzo'
           ? 30
           : m[2] == 'un quarto'
           ? 15
-          : _number(m[2]) ?? 0;
+          : _number(m[2]?.replaceFirst(RegExp(r'^zero\s+'), '')) ?? 0;
       final period = m[3] ?? '';
       if ((period.contains('sera') || period.contains('pomeriggio')) && h < 12)
         h += 12;
@@ -817,7 +891,7 @@ class VoiceActivityParser {
     title = title.replaceAll(RegExp(r'^[\s,.;:-]+|[\s,.;:-]+$'), '');
     final remaining = _fold(title);
     if (RegExp(
-      r'\b(categoria|euro|ogni|ripeti|ricorrente|mensile|annuale|settimana|sveglia|notifica|preavviso|anticipo|occorrenze|note|alle|ore|duemila[a-z]*|oppure|anche|dalle|fino)\b',
+      r'\b(categoria|euro|ogni|ripeti|ricorrente|mensile|annuale|settimana|settimane|prossimo mese|mese prossimo|sveglia|notifica|preavviso|anticipo|occorrenze|note|alle|ore|duemila[a-z]*|oppure|anche|dalle|fino)\b',
     ).hasMatch(remaining)) {
       issues.add(
         'Alcune indicazioni non sono interpretabili con certezza: controlla i campi.',
