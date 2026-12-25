@@ -1,3 +1,7 @@
+import 'dart:async';
+import '../../services/settings/advance_notification_settings.dart';
+import '../../models/attivita_form_options.dart';
+import '../../services/activities/activity_maps.dart';
 import '../../services/assets/asset_image_catalog.dart';
 import '../../services/voice/voice_input_settings.dart';
 import '../../widgets/attivita/stato_filter_bar.dart';
@@ -72,6 +76,37 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   int _loadGeneration = 0;
   Scadenza? _draggedActivity;
   bool _movingToTrash = false;
+  Timer? _trashToastTimer;
+  String? _trashToastText;
+  VoidCallback? _trashToastAction;
+  bool _trashToastSuccess = false;
+
+  void _hideTrashToast() {
+    _trashToastTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _trashToastText = null;
+      _trashToastAction = null;
+    });
+  }
+
+  void _showTrashToast(String message, {VoidCallback? action, bool success = false}) {
+    if (!mounted) return;
+    _trashToastTimer?.cancel();
+    setState(() {
+      _trashToastText = message;
+      _trashToastAction = action;
+      _trashToastSuccess = success;
+    });
+    _trashToastTimer = Timer(const Duration(seconds: 3), _hideTrashToast);
+  }
+
+  void _showMovedToast(Scadenza activity) {
+    _showTrashToast('Attività spostata nel cestino.', action: () {
+      _hideTrashToast();
+      unawaited(_restoreFromTrash(activity));
+    });
+  }
 
   void _startTrashDrag(Scadenza activity) {
     if (mounted) setState(() => _draggedActivity = activity);
@@ -104,18 +139,14 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
           );
         });
       }
-      await AlarmService.instance.cancelAlarmForScadenza(id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('"${activity.titolo}" spostata nel cestino.'),
-          action: SnackBarAction(
-            label: 'Annulla',
-            onPressed: () => _restoreFromTrash(activity),
-          ),
-        ),
-      );
-      await _loadData();
+      _showMovedToast(activity);
+      try {
+        await AlarmService.instance.cancelAlarmForScadenza(id);
+      } catch (_) {
+        // Deletion has already succeeded. The DB sync will reconcile alarms.
+      }
+      if (mounted) await _loadData();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -140,18 +171,25 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     if (mounted) setState(() {});
     try {
       final restored = await DatabaseHelper.instance.restoreScadenza(id);
-      if (mounted) {
-        setState(() => _deletedActivities.removeWhere((s) => s.id == id));
-      }
-      await AlarmService.instance.syncAllAlarmsFromDb();
-      if (!mounted) return;
-      await _loadData();
       if (!mounted) return;
       if (restored > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('"${activity.titolo}" ripristinata.')),
+        final active = activity.copyWith(
+          clearDeletedAt: true, eseguita: false, attiva: true, synced: false,
         );
+        _ricercaCtrl.clear();
+        setState(() {
+          _deletedActivities.removeWhere((s) => s.id == id);
+          _scadenze.removeWhere((s) => s.id == id);
+          _scadenze.add(active);
+          _filtroStato = FiltroStatoReminder.tutte;
+          _filtroCategoria = 'Tutte';
+          _mostraEseguite = false;
+          _ricercaAperta = false;
+          _testoRicerca = '';
+        });
+        _showTrashToast('Attività ripristinata.', success: true);
       }
+      await _loadData();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -185,6 +223,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
 
   @override
   void dispose() {
+    _trashToastTimer?.cancel();
     _ricercaCtrl.dispose();
     widget.refreshNotifier?.removeListener(_onExternalRefresh);
     WidgetsBinding.instance.removeObserver(this);
@@ -329,8 +368,15 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     final updated = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => ModificaScadenzaScreen(scadenza: s)),
     );
-    if (updated == true) {
-      await _loadData();
+    if (updated == true && mounted) {
+      // The edit screen can also move an activity to Trash.
+      try {
+        final deleted = await DatabaseHelper.instance.getCestino();
+        if (mounted && deleted.any((item) => item.id == s.id)) {
+          _showMovedToast(s);
+        }
+      } catch (_) {}
+      if (mounted) await _loadData();
     }
   }
 

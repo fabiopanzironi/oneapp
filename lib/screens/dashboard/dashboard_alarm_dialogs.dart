@@ -241,6 +241,9 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
   Future<void> _apriDialogImpostazioniAvvisi() async {
     bool ripetiScaduteTmp = _ripetiSveglieScadute;
     bool allertaMultiplaTmp = _allertaMultiplaAvvio;
+    final advance = await AdvanceNotificationSettings.load();
+    var advanceEnabled = advance.enabled;
+    var advanceMinutes = advance.minutes;
 
     final androidStatus = await AlarmService.instance.androidStatus();
     if (!mounted) return;
@@ -260,6 +263,31 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Notifica anticipata'),
+                  subtitle: const Text('Impostazione predefinita per le nuove attività.'),
+                  value: advanceEnabled,
+                  onChanged: (v) => setModalState(() => advanceEnabled = v),
+                ),
+                if (advanceEnabled)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Anticipo'),
+                      Flexible(child: DropdownButton<int>(
+                        isExpanded: true,
+                        value: advanceMinutes,
+                        items: anticipoOptions.map((o) =>
+                          DropdownMenuItem(value: o.minuti, child: Text(o.label)),
+                        ).toList(),
+                        onChanged: (v) {
+                          if (v != null) setModalState(() => advanceMinutes = v);
+                        },
+                      )),
+                    ],
+                  ),
+                const Divider(),
                 if (AlarmService.instance.isAndroid) ...[
                   const Text(
                     'Notifiche: vibrazione. Sveglie: suoneria di sistema.',
@@ -382,6 +410,14 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
             ),
             FilledButton(
               onPressed: () async {
+                try {
+                  await AdvanceNotificationSettings(advanceEnabled, advanceMinutes).save();
+                } catch (_) {
+                  if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Impossibile salvare la notifica predefinita.')),
+                  );
+                  return;
+                }
                 await AlarmService.instance.setRipetiSveglieScadute(
                   ripetiScaduteTmp,
                 );

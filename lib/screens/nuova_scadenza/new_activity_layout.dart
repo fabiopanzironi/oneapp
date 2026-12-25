@@ -15,7 +15,7 @@ mixin _NewActivityLayout on _NewActivityStateBase {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: const OneAppTopHeader(),
-      body: Form(
+      body: !_advanceLoaded ? const Center(child: CircularProgressIndicator()) : Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -104,15 +104,6 @@ mixin _NewActivityLayout on _NewActivityStateBase {
                 const SizedBox(height: 10),
               ],
             ),
-            AttivitaAttachmentsSection(
-              paths: _allegatiPaths,
-              isOpen: _allegatiAperti,
-              onToggle: () =>
-                  setState(() => _allegatiAperti = !_allegatiAperti),
-              onChoose: (index) => _scegliAllegato(replaceIndex: index),
-              onRemove: (index) =>
-                  setState(() => _allegatiPaths.removeAt(index)),
-            ),
             ...buildAttivitaExtraFields(
               amountOpen: _importoAperto,
               onAmountToggle: () =>
@@ -124,6 +115,22 @@ mixin _NewActivityLayout on _NewActivityStateBase {
               notesOpen: _noteAperte,
               onNotesToggle: () => setState(() => _noteAperte = !_noteAperte),
               notesController: _noteCtrl,
+              showNotesMicrophone: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+              onNotesMicrophone: _savingActivity || _voiceBusy ? null : _dettaNote,
+            ),
+            AttivitaAttachmentsSection(
+              paths: _allegatiPaths,
+              isOpen: _allegatiAperti,
+              onToggle: () =>
+                  setState(() => _allegatiAperti = !_allegatiAperti),
+              onChoose: (index) => _scegliAllegato(replaceIndex: index),
+              onRemove: (index) =>
+                  setState(() => _allegatiPaths.removeAt(index)),
+            ),
+            AttivitaMapsSection(
+              controller: _mapsCtrl,
+              isOpen: _mapsOpen,
+              onToggle: () => setState(() => _mapsOpen = !_mapsOpen),
             ),
             const SizedBox(height: 10),
             SafeArea(

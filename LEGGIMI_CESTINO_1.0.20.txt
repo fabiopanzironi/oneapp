@@ -1,0 +1,38 @@
+AINAPP 1.0.20+21 — Cestino compatto (opzione A)
+
+Aggiornamento cumulativo, solo file nuovi/modificati.
+Estrarre nella cartella C:\Applications\Ainapp\flutter_app
+sovrascrivendo i file esistenti. Conservare il progetto,
+le immagini, le chiavi di firma e il modello vocale già installato:
+android/app/src/main/assets/vosk-model-small-it-0.22.zip
+
+Prima dell'installazione è consigliato un backup del database.
+La migrazione SQLite da versione 7 a 8 aggiunge una colonna
+deleted_at senza cancellare i record esistenti.
+
+- Tenere premuto su una scheda in Dashboard. Compare un cestino a destra.
+- Trascinarla sul cestino e rilasciarla. Rilasciandola altrove
+  non viene eliminata. Un normale tap continua ad aprire la modifica.
+- Il filtro Eliminate, dopo Eseguite, mostra il numero di attività
+  nel cestino. Toccarlo e usare l'icona di ripristino sulla scheda.
+- Il ripristino conserva ID, data, orario, stato, categoria, serie,
+  note, importo e riferimenti a immagini/allegati. Gli avvisi vengono
+  riprogrammati secondo le normali impostazioni, anche per scadenze passate.
+- Anche Elimina dalla schermata di modifica sposta nel cestino.
+- Nessuna eliminazione automatica dal cestino.
+- Il backup JSON comprende le attività nel cestino. Come prima,
+  i file allegati fisici non vengono incorporati nel JSON.
+- Il reset totale del database rimane definitivo e include il cestino.
+- Le attività cancellate definitivamente con versioni precedenti
+  non sono recuperabili grazie a questo aggiornamento.
+
+Installazione:
+  flutter clean
+  flutter pub get
+  flutter run --release
+
+Verifiche effettuate: test autonomi Dart, verifica SQLite (schema
+e migrazione, filtro e ripristino). Test widget fornito, non eseguito
+in questo ambiente privo di Flutter SDK:
+  flutter test test/activity_trash_drag_test.dart
+Verificare build release, gesto e avvisi sul telefono Android.

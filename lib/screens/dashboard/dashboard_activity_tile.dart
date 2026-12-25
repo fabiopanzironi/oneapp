@@ -232,7 +232,7 @@ mixin _DashboardActivityTile on _DashboardStateBase {
                             color: _rossoScadutaBordo,
                           ),
                           const SizedBox(width: 4),
-                          Text(
+                          Expanded(child: Text(
                             _ripetiSveglieScadute
                                 ? 'Allarme giornaliero attivo ore ${s.oraSveglia}'
                                 : 'Sveglia impostata ore ${s.oraSveglia}',
@@ -241,13 +241,21 @@ mixin _DashboardActivityTile on _DashboardStateBase {
                               color: _rossoScadutaBordo,
                               fontWeight: FontWeight.w600,
                             ),
-                          ),
+                          )),
                         ],
                       ),
                     ],
                   ],
                 ),
               ),
+              if (ActivityMaps.uriFor(s.mapsLocation) != null)
+                IconButton(
+                  tooltip: 'Apri in Google Maps',
+                  color: kAppPrimary,
+                  iconSize: 26,
+                  icon: const Icon(Icons.location_on_outlined),
+                  onPressed: () => ActivityMaps.open(context, s.mapsLocation),
+                ),
             ],
           ),
         ),

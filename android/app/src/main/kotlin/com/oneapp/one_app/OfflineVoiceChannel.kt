@@ -54,6 +54,8 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "start" -> begin(Session(result, channel,
+                    prompt = call.argument<String>("prompt"),
+                    speechSpeedPercent = (call.argument<Number>("speechSpeedPercent")?.toInt() ?: 100).coerceIn(75, 150),
                     initialSilenceMs = (call.argument<Number>("initialSilenceMs")?.toInt() ?: 5000).coerceIn(2000, 15000),
                     trailingSilenceMs = (call.argument<Number>("trailingSilenceMs")?.toInt() ?: 5000).coerceIn(1000, 10000)))
                 "stop" -> {
@@ -260,7 +262,7 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                         val samples = ShortArray(1600)
                         // Do not cut a guided session off before the selected
                         // initial and trailing waiting intervals can elapse.
-                        val maxDurationMs = if (s.prompt == null) 45000L else
+                        val maxDurationMs = if (s.events === channel) 45000L else
                             maxOf(15000L, s.initialSilenceMs.toLong() + s.trailingSilenceMs + 8000L)
                         val deadline = SystemClock.elapsedRealtime() + maxDurationMs
                         val silence = VoiceSilenceDetector(

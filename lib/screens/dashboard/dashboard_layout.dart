@@ -385,6 +385,38 @@ mixin _DashboardLayout on _DashboardStateBase {
               alignment: Alignment.centerRight,
               child: ActivityTrashTarget(onDropped: _moveToTrash),
             ),
+          if (_trashToastText != null && _draggedActivity == null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: viewingTrash ? 16 : 94,
+              child: Semantics(
+                liveRegion: true,
+                child: Material(
+                  color: const Color(0xFF30343B),
+                  elevation: 5,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Row(
+                      children: [
+                        Icon(_trashToastSuccess ? Icons.check_circle_outline : Icons.delete_outline,
+                          color: _trashToastSuccess ? const Color(0xFF9FE0A8) : Colors.white),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(_trashToastText!,
+                          style: const TextStyle(color: Colors.white, fontSize: 14))),
+                        if (_trashToastAction != null)
+                          TextButton(
+                            style: TextButton.styleFrom(foregroundColor: const Color(0xFFA7D1FF)),
+                            onPressed: _trashToastAction,
+                            child: const Text('Ripristina', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
       floatingActionButton: viewingTrash

@@ -12,6 +12,8 @@ List<Widget> buildAttivitaExtraFields({
   required bool notesOpen,
   required VoidCallback onNotesToggle,
   required TextEditingController notesController,
+  bool showNotesMicrophone = false,
+  VoidCallback? onNotesMicrophone,
 }) => [
             AttivitaAccordion(
               icon: Icons.euro,
@@ -48,9 +50,23 @@ List<Widget> buildAttivitaExtraFields({
               child: TextFormField(
                 controller: notesController,
                 maxLines: 3,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Aggiungi note o dettagli aggiuntivi (opzionale)...',
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: showNotesMicrophone ? Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: FilledButton(
+                      onPressed: onNotesMicrophone,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF1565C0),
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(42, 42),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Tooltip(message: 'Detta le note', child: Icon(Icons.mic_none)),
+                    ),
+                  ) : null,
                 ),
               ),
             ),

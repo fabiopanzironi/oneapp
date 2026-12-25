@@ -38,6 +38,7 @@ class _DatabaseSchema {
             image_path TEXT,
             allegato_path TEXT,
             note TEXT,
+            maps_location TEXT,
             deleted_at TEXT
           )
         ''');
@@ -144,6 +145,9 @@ class _DatabaseSchema {
         }
         if (oldVersion < 8) {
           await _addColumnIfMissing(db, 'scadenze', 'deleted_at', 'TEXT');
+        }
+        if (oldVersion < 9) {
+          await _addColumnIfMissing(db, 'scadenze', 'maps_location', 'TEXT');
         }
       },
     );

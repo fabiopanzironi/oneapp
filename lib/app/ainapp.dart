@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../screens/home/home_shell.dart';
 import '../services/notifications/alarm_service.dart';
 import '../widgets/notifications/android_permissions_dialog.dart';
+import '../widgets/notifications/activity_alarm_dialog.dart';
 import 'app_colors.dart';
 
 class Ainapp extends StatefulWidget {
@@ -74,47 +75,20 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
         barrierDismissible: false,
         builder: (dialogContext) => PopScope(
           canPop: false,
-          child: AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            title: Column(
-              children: [
-                Image.asset('assets/logo.png', width: 140, height: 100, fit: BoxFit.contain),
-                Text(alarms.length == 1 ? 'Sveglia attività' : 'Sveglie attività',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: kAppPrimary, fontWeight: FontWeight.w700)),
-              ],
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final alarm in alarms) ...[
-                    Text('${alarm['title']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text('${alarm['body']}'),
-                    const SizedBox(height: 12),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              FilledButton(
-                onPressed: () async {
-                  try {
-                    await AlarmService.instance.dismissAndroidAlarms(ids);
-                    if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                  } catch (_) {
-                    if (dialogContext.mounted) {
-                      ScaffoldMessenger.of(dialogContext).showSnackBar(
-                        const SnackBar(content: Text('Impossibile interrompere. Riprova.')),
-                      );
-                    }
-                  }
-                },
-                child: const Text('Interrompi sveglia'),
-              ),
-            ],
+          child: ActivityAlarmDialog(
+            alarms: alarms,
+            onDismiss: () async {
+              try {
+                await AlarmService.instance.dismissAndroidAlarms(ids);
+                if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+              } catch (_) {
+                if (dialogContext.mounted) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(content: Text('Impossibile interrompere. Riprova.')),
+                  );
+                }
+              }
+            },
           ),
         ),
       );

@@ -1,3 +1,8 @@
+import 'package:flutter/foundation.dart';
+import '../../services/settings/advance_notification_settings.dart';
+import '../../services/activities/activity_maps.dart';
+import '../../widgets/attivita/attivita_maps_section.dart';
+import '../../widgets/attivita/offline_voice_dialog.dart';
 import '../../widgets/attivita/attivita_basic_fields.dart';
 import '../../widgets/attivita/attivita_alarm_section.dart';
 import '../../widgets/attivita/attivita_attachments_section.dart';
@@ -39,6 +44,10 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
   late TextEditingController _titoloCtrl;
   late TextEditingController _importoCtrl;
   late TextEditingController _noteCtrl;
+  late TextEditingController _mapsCtrl;
+  bool _mapsOpen = false;
+  bool _voiceBusy = false;
+  bool _advanceChanged = false;
   String? _imagePath;
   bool _iconaPersonalizzataUtente = false;
   List<String> _allegatiPaths = [];
@@ -76,6 +85,8 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
       text: s.importo != null ? s.importo!.toStringAsFixed(2) : '',
     );
     _noteCtrl = TextEditingController(text: s.note ?? '');
+    _mapsCtrl = TextEditingController(text: s.mapsLocation ?? '');
+    _mapsOpen = _mapsCtrl.text.trim().isNotEmpty;
     _categoria = s.categoria;
     _periodicita =
         (periodicitaAttivita.contains(s.periodicita) ||
@@ -116,6 +127,25 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
       }
     });
     await _verificaAllegatoSuDisco();
+  }
+
+  Future<void> _dettaNote() async {
+    if (_voiceBusy || _savingActivity) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _voiceBusy = true);
+    try {
+      final text = await recordOfflineNotes(context);
+      if (!mounted || text == null || text.trim().isEmpty) return;
+      final old = _noteCtrl.text.trimRight();
+      _noteCtrl.text = old.isEmpty ? text.trim() : '$old\n${text.trim()}';
+      _noteCtrl.selection = TextSelection.collapsed(offset: _noteCtrl.text.length);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dettatura delle note non riuscita.')),
+      );
+    } finally {
+      if (mounted) setState(() => _voiceBusy = false);
+    }
   }
 
   Future<void> _loadCategories() async {
@@ -186,6 +216,7 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
     _titoloCtrl.dispose();
     _importoCtrl.dispose();
     _noteCtrl.dispose();
+    _mapsCtrl.dispose();
     super.dispose();
   }
 

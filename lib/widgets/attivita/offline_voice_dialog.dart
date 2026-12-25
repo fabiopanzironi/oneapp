@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/voice/voice_timing_settings.dart';
+import '../../services/voice/voice_input_settings.dart';
 
 const _voiceBlue = Color(0xFF1565C0);
 const _voiceRed = Color(0xFFC62828);
@@ -105,9 +106,28 @@ Future<String?> recordOfflineActivity(
   builder: (_) => _OfflineVoiceDialog(timing: timing),
 );
 
+/// Notes never go through the activity parser. The existing offline engine
+/// speaks the instruction before opening the microphone.
+Future<String?> recordOfflineNotes(BuildContext context) async {
+  final timing = await VoiceInputSettings.getTiming();
+  final speed = await VoiceInputSettings.getSpeechSpeed();
+  if (!context.mounted) return null;
+  return showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _OfflineVoiceDialog(
+      timing: timing.copyWith(freePauseSeconds: 3),
+      notesMode: true,
+      speechSpeedPercent: speed,
+    ),
+  );
+}
+
 class _OfflineVoiceDialog extends StatefulWidget {
   final VoiceTimingSettings timing;
-  const _OfflineVoiceDialog({required this.timing});
+  final bool notesMode;
+  final int speechSpeedPercent;
+  const _OfflineVoiceDialog({required this.timing, this.notesMode = false, this.speechSpeedPercent = 100});
   @override
   State<_OfflineVoiceDialog> createState() => _OfflineVoiceDialogState();
 }
@@ -163,7 +183,11 @@ class _OfflineVoiceDialogState extends State<_OfflineVoiceDialog> {
     try {
       final result = await _channel.invokeMethod<String>(
         'start',
-        widget.timing.channelArguments(guided: false),
+        <String, Object>{
+          ...widget.timing.channelArguments(guided: false),
+          if (widget.notesMode) 'prompt': 'Registra il messaggio',
+          if (widget.notesMode) 'speechSpeedPercent': widget.speechSpeedPercent,
+        },
       );
       _finished = true;
       _stopClock();
@@ -256,6 +280,60 @@ class _OfflineVoiceDialogState extends State<_OfflineVoiceDialog> {
         : _listening
         ? 'Sto ascoltando…'
         : 'Preparazione microfono…';
+    if (widget.notesMode) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) unawaited(_cancel());
+        },
+        child: AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text('Registra il messaggio', textAlign: TextAlign.center),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(radius: 36, backgroundColor: const Color(0xFFE3F2FD),
+                  child: Icon(Icons.mic_none, size: 34, color: _voiceBlue)),
+                const SizedBox(height: 16),
+                if (active)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (final level in _levels.take(12))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 95),
+                            width: 4, height: 6 + 30 * level,
+                            decoration: BoxDecoration(color: _voiceBlue,
+                              borderRadius: BorderRadius.circular(3)),
+                          ),
+                        ),
+                    ],
+                  )
+                else if (_error == null)
+                  const LinearProgressIndicator(),
+                const SizedBox(height: 12),
+                Text(_error ?? (_stopping ? 'Interpretazione in corso…' :
+                    _listening ? 'Ascolto in corso…' : 'Preparazione microfono…'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                if (_error == null)
+                  const Text('La dettatura termina dopo 3 secondi di silenzio.',
+                    textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+          actions: [
+            if (active) TextButton(onPressed: _stop, child: const Text('Termina')),
+            TextButton(onPressed: _closing ? null : _cancel,
+              child: Text(_error == null ? 'Annulla' : 'Chiudi')),
+          ],
+        ),
+      );
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {

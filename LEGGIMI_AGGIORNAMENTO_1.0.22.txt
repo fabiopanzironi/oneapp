@@ -1,0 +1,58 @@
+AINAPP — AGGIORNAMENTO 1.0.22+23
+================================
+
+BASE: flutter_src_20261225_0910.zip (pubspec 1.0.20+21).
+Questo archivio contiene SOLO i file modificati e nuovi, con i percorsi
+originali. NON è il progetto Flutter completo e NON contiene APK, asset,
+modello Vosk, chiavi di firma o credenziali.
+
+INSTALLAZIONE
+1. Chiudere Ainapp e fare un backup del progetto e dei dati.
+2. Estrarre lo ZIP nella cartella principale del progetto Flutter originale
+   (quella che contiene pubspec.yaml), mantenendo le cartelle e sostituendo
+   i file esistenti corrispondenti.
+3. Da terminale nella cartella del progetto:
+     flutter pub get
+     flutter analyze
+     flutter test test/ainapp_122_regression_test.dart
+     flutter build apk --release
+   Se il proprio progetto usa gli script di firma e build, conservarli.
+
+MODIFICHE
+- Notifica anticipata: attiva inizialmente con anticipo di 1 giorno.
+  La preferenza ON/OFF e i minuti vengono memorizzati quando si salva una
+  nuova attività o una modifica esplicita, oppure dalle Impostazioni >
+  Sveglie e avvisi. Le attività preesistenti non vengono riscritte.
+- Cestino: durante il trascinamento, box rosso e icona piena bianca.
+  Nessun pulsante Modifica aggiuntivo; il tap sulla scheda resta invariato.
+  Toast con Ripristina per 3 secondi; dopo il ripristino, nuova conferma
+  per 3 secondi e ritorno immediato in dashboard, tra le attività da eseguire.
+- Note: microfono in creazione e modifica. Prompt "Registra il messaggio",
+  riconoscimento Vosk offline, conclusione dopo 3 secondi di silenzio
+  dopo l'inizio del parlato (limite 45 secondi); il testo è scritto nelle
+  note, aggiungendolo a eventuali note esistenti. Il motore e la voce
+  italiana offline già utilizzati dal progetto devono essere presenti.
+- Allegati: dopo le Note, prima di Google Maps.
+- Google Maps: coordinate decimali o link HTTPS Google Maps, Incolla
+  dagli appunti, apertura dalla scheda e icona blu semplice a destra
+  nella dashboard. L'app Google Maps è preferita su Android; se assente
+  o non disponibile, viene tentata l'apertura del link esterno.
+  Il nuovo campo è salvato nelle attività ricorrenti, nelle copie e nei
+  backup. L'apertura della posizione può richiedere connessione/dati mappa.
+- SQLite: schema da versione 8 a 9, nuova colonna nullable maps_location;
+  migrazione automatica non distruttiva.
+- Sveglia: popup interna dopo sblocco, opzione 3 approvata; il nome
+  dell'attività è subito sotto Ainapp, senza intestazione generica
+  "Sveglia attività", con categoria, orario, data e pulsante Interrompi.
+  In caso di sveglie contemporanee i titoli sono elencati e scrollabili.
+  Il comportamento di riservatezza della schermata bloccata resta invariato.
+
+VERIFICHE
+- Verificata con SQLite la creazione dello schema 9 e la migrazione 8→9,
+  conservando i dati esistenti; verificato il ripristino con stato attivo
+  e non eseguito e la conservazione di note e coordinate.
+- Inclusi test Flutter specifici per preferenze, posizione, serializzazione,
+  cestino, popup sveglia e parametri dettatura.
+- Flutter SDK e toolchain Android non disponibili nell'ambiente di lavoro:
+  compilazione APK e test Flutter non eseguiti. Verificare sul PC e sul
+  dispositivo Android, anche con schermo bloccato e modalità offline.

@@ -173,7 +173,7 @@ class _DatabaseActivities {
     final db = await _owner.database;
     final count = await db.update(
       'scadenze',
-      {'deleted_at': null, 'synced': 0},
+      {'deleted_at': null, 'synced': 0, 'eseguita': 0, 'attiva': 1},
       where: 'id = ? AND deleted_at IS NOT NULL',
       whereArgs: [id],
     );

@@ -18,7 +18,13 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
 
   @override
   Future<void> _salva() async {
-    if (_savingActivity) return;
+    if (_savingActivity || !_advanceLoaded) return;
+    final mapsError = ActivityMaps.validate(_mapsCtrl.text);
+    if (mapsError != null) {
+      setState(() => _mapsOpen = true);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
+      return;
+    }
     if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Inserisci un titolo per la scadenza.')),
@@ -105,11 +111,19 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
           imagePath: _imagePath,
           allegatoPath: allegati,
           note: notePulite.isEmpty ? null : notePulite,
+          mapsLocation: _mapsCtrl.text.trim().isEmpty ? null : _mapsCtrl.text.trim(),
         );
         activities.add(s);
       }
       final ids = await DatabaseHelper.instance.insertScadenze(activities);
       String? notificationWarning;
+      try {
+        await AdvanceNotificationSettings(
+          _svegliaAnticipoAttiva, _minutiAnticipoSveglia,
+        ).save();
+      } catch (_) {
+        notificationWarning = ' Non è stato possibile memorizzare il preavviso predefinito.';
+      }
       try {
         if (AlarmService.instance.isAndroid) {
           await AlarmService.instance.syncAllAlarmsFromDb();
@@ -119,7 +133,7 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
           }
         }
       } catch (_) {
-        notificationWarning = ' Non è stato possibile aggiornare gli avvisi.';
+        notificationWarning = (notificationWarning ?? '') + ' Non è stato possibile aggiornare gli avvisi.';
       }
 
       if (!mounted) return;

@@ -18,6 +18,7 @@ class Scadenza {
   final String? imagePath;
   final String? allegatoPath;
   final String? note;
+  final String? mapsLocation;
   final DateTime? deletedAt;
 
   bool get nelCestino => deletedAt != null;
@@ -31,7 +32,7 @@ class Scadenza {
     required this.isEntrata,
     required this.periodicita,
     required this.dataScadenza,
-    this.svegliaAnticipoAttiva = false,
+    this.svegliaAnticipoAttiva = true,
     this.minutiAnticipoSveglia = 1440,
     required this.svegliaAttiva,
     required this.oraSveglia,
@@ -42,6 +43,7 @@ class Scadenza {
     this.imagePath,
     this.allegatoPath,
     this.note,
+    this.mapsLocation,
     this.deletedAt,
   });
 
@@ -118,6 +120,8 @@ class Scadenza {
     bool clearAllegato = false,
     String? note,
     bool clearNote = false,
+    String? mapsLocation,
+    bool clearMapsLocation = false,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
   }) {
@@ -148,6 +152,7 @@ class Scadenza {
       imagePath: clearImage ? null : (imagePath ?? this.imagePath),
       allegatoPath: clearAllegato ? null : (allegatoPath ?? this.allegatoPath),
       note: clearNote ? null : (note ?? this.note),
+      mapsLocation: clearMapsLocation ? null : (mapsLocation ?? this.mapsLocation),
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
     );
   }
@@ -173,6 +178,7 @@ class Scadenza {
       'image_path': imagePath,
       'allegato_path': allegatoPath,
       'note': note,
+      'maps_location': mapsLocation,
       'deleted_at': deletedAt?.toIso8601String(),
     };
   }
@@ -239,6 +245,7 @@ class Scadenza {
       imagePath: rawImagePath as String?,
       allegatoPath: rawAllegatoPath as String?,
       note: rawNote as String?,
+      mapsLocation: (map['maps_location'] ?? map['mapsLocation'])?.toString(),
       deletedAt: map['deleted_at'] == null
           ? null
           : DateTime.tryParse("${map['deleted_at']}") ??

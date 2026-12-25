@@ -125,7 +125,7 @@ mixin _NewActivityVoice on _NewActivityStateBase {
         _selectedOccorrenzaId = effectiveOccurrence;
         _svegliaAttiva = effectiveAlarm;
         _svegliaAnticipoAttiva = effectiveAdvanceEnabled;
-        _minutiAnticipoSveglia = effectiveAdvanceMinutes;
+        _minutiAnticipoSveglia = AdvanceNotificationSettings.normalizeMinutes(effectiveAdvanceMinutes);
         if (draft.notes != null) {
           _noteCtrl.text = effectiveNotes;
           _noteAperte = true;

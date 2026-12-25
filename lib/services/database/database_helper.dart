@@ -23,7 +23,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _dbName = 'ainapp_scadenze.db';
-  static const int _dbVersion = 8;
+  static const int _dbVersion = 9;
 
   Database? _db;
   final _opening = InFlight<Database>();
@@ -121,6 +121,7 @@ class DatabaseHelper {
       'image_path': 'TEXT',
       'allegato_path': 'TEXT',
       'note': 'TEXT',
+      'maps_location': 'TEXT',
       'deleted_at': 'TEXT',
     };
     final columns = await db.rawQuery('PRAGMA table_info(scadenze)');

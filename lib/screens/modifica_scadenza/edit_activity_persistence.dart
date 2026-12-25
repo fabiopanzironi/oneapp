@@ -38,12 +38,20 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
       clearAllegato: _allegatiPaths.isEmpty,
       note: notePulite.isEmpty ? null : notePulite,
       clearNote: notePulite.isEmpty,
+      mapsLocation: _mapsCtrl.text.trim(),
+      clearMapsLocation: _mapsCtrl.text.trim().isEmpty,
     );
   }
 
   @override
   Future<void> _salvaERientra(Scadenza aggiornata) async {
-    if (_savingActivity) return;
+    if (_savingActivity || _voiceBusy) return;
+    final mapsError = ActivityMaps.validate(_mapsCtrl.text);
+    if (mapsError != null) {
+      setState(() => _mapsOpen = true);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
+      return;
+    }
     _savingActivity = true;
     try {
       if (aggiornata.attiva && !aggiornata.eseguita) {
@@ -70,6 +78,17 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
           Navigator.of(context).pop(true);
         }
         return;
+      }
+      if (_advanceChanged) {
+        try {
+          await AdvanceNotificationSettings(
+            aggiornata.svegliaAnticipoAttiva, aggiornata.minutiAnticipoSveglia,
+          ).save();
+        } catch (_) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Preferenza di preavviso non memorizzata.')),
+          );
+        }
       }
       await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
       if (!mounted) return;
@@ -125,7 +144,14 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
 
   @override
   Future<void> _salva() async {
-    if (_savingActivity || !_formKey.currentState!.validate()) return;
+    if (_savingActivity || _voiceBusy) return;
+    final mapsError = ActivityMaps.validate(_mapsCtrl.text);
+    if (mapsError != null) {
+      setState(() => _mapsOpen = true);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
+      return;
+    }
+    if (!_formKey.currentState!.validate()) return;
     if (_categoria.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Seleziona o crea una categoria.')),
@@ -137,6 +163,13 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
 
   @override
   Future<void> _copiaAttivita() async {
+    if (_voiceBusy || _savingActivity) return;
+    final mapsError = ActivityMaps.validate(_mapsCtrl.text);
+    if (mapsError != null) {
+      setState(() => _mapsOpen = true);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
+      return;
+    }
     final origine = _costruisciScadenzaAggiornata().copyWith(
       allegatoPath: null,
       clearAllegato: true,

@@ -127,6 +127,7 @@ class _DatabaseImport {
           'serie_id': ['serieId'],
           'image_path': ['imagePath'],
           'allegato_path': ['allegatoPath'],
+          'maps_location': ['mapsLocation'],
         };
 
         for (final row in extScadenzeRows) {

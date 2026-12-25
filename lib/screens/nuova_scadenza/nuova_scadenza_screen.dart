@@ -1,4 +1,7 @@
 import 'dart:async';
+import '../../services/settings/advance_notification_settings.dart';
+import '../../services/activities/activity_maps.dart';
+import '../../widgets/attivita/attivita_maps_section.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -67,6 +70,9 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   final _titoloCtrl = TextEditingController();
   final _importoCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
+  final _mapsCtrl = TextEditingController();
+  bool _mapsOpen = false;
+  bool _advanceLoaded = false;
 
   List<String> _categorie = [];
   String? _categoria;
@@ -75,7 +81,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   bool _isEntrata = false;
   DateTime _dataScadenza = DateTime.now().add(const Duration(days: 7));
 
-  bool _svegliaAnticipoAttiva = false;
+  bool _svegliaAnticipoAttiva = true;
   int _minutiAnticipoSveglia = 1440;
 
   bool _svegliaAttiva = true;
@@ -97,6 +103,39 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   void initState() {
     super.initState();
     _loadCategories();
+    unawaited(_loadAdvanceDefault());
+  }
+
+  Future<void> _loadAdvanceDefault() async {
+    var settings = AdvanceNotificationSettings.defaults;
+    try {
+      settings = await AdvanceNotificationSettings.load();
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _svegliaAnticipoAttiva = settings.enabled;
+      _minutiAnticipoSveglia = settings.minutes;
+      _advanceLoaded = true;
+    });
+  }
+
+  Future<void> _dettaNote() async {
+    if (_voiceBusy || _savingActivity) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _voiceBusy = true);
+    try {
+      final text = await recordOfflineNotes(context);
+      if (!mounted || text == null || text.trim().isEmpty) return;
+      final old = _noteCtrl.text.trimRight();
+      _noteCtrl.text = old.isEmpty ? text.trim() : '$old\n${text.trim()}';
+      _noteCtrl.selection = TextSelection.collapsed(offset: _noteCtrl.text.length);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dettatura delle note non riuscita.')),
+      );
+    } finally {
+      if (mounted) setState(() => _voiceBusy = false);
+    }
   }
 
   Future<void> _loadCategories() async {
@@ -214,6 +253,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
     _titoloCtrl.dispose();
     _importoCtrl.dispose();
     _noteCtrl.dispose();
+    _mapsCtrl.dispose();
     super.dispose();
   }
 
