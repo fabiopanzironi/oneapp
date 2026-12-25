@@ -9,6 +9,20 @@ mixin _EditActivityLayout on _EditActivityStateBase {
       if (_categoria.trim().isNotEmpty) _categoria.trim(),
     }.toList();
 
+    final extraFields = buildAttivitaExtraFields(
+      amountOpen: _importoAperto,
+      onAmountToggle: () => setState(() => _importoAperto = !_importoAperto),
+      amountController: _importoCtrl,
+      amountLabel: 'Importo (€) - lascia vuoto se non noto',
+      isIncome: _isEntrata,
+      onIncomeChanged: (v) => setState(() => _isEntrata = v),
+      notesOpen: _noteAperte,
+      onNotesToggle: () => setState(() => _noteAperte = !_noteAperte),
+      notesController: _noteCtrl,
+      showNotesMicrophone: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+      onNotesMicrophone: _savingActivity || _voiceBusy ? null : _dettaNote,
+    );
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
@@ -70,36 +84,45 @@ mixin _EditActivityLayout on _EditActivityStateBase {
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
-            ...buildAttivitaBasicFields(
-              context: context,
-              imagePath: _imagePath,
-              onImageTap: _mostraOpzioniImmagine,
-              titleController: _titoloCtrl,
-              dueDate: _dataScadenza,
-              onDateChanged: (date) => setState(() => _dataScadenza = date),
-              dueTime: _oraSveglia,
-              onTimeChanged: (v) => setState(() => _oraSveglia = v),
-              catItems: catItems,
-              category: _categoria,
-              onAddCategory: _aggiungiCategoria,
-              onManageCategories: _gestisciCategorie,
-              onCategoryChanged: (v) async {
-                if (v == null) return;
-                final catIcon = await CategoryService.instance.getCategoryIcon(v);
-                if (!mounted) return;
-                setState(() {
-                  _categoria = v;
-                  if (!_iconaPersonalizzataUtente &&
-                      catIcon != null && catIcon.trim().isNotEmpty) {
-                    _imagePath = catIcon.trim();
-                  }
-                });
-              },
-            ),
-            AttivitaAlarmSection(
+        child: ActivityReorderableForm(
+          enabled: !_savingActivity && !_voiceBusy,
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              buildAttivitaImageField(
+                imagePath: _imagePath,
+                onImageTap: _mostraOpzioniImmagine,
+              ),
+              ...buildAttivitaFixedFields(
+                context: context,
+                titleController: _titoloCtrl,
+                dueDate: _dataScadenza,
+                onDateChanged: (date) => setState(() => _dataScadenza = date),
+                dueTime: _oraSveglia,
+                onTimeChanged: (v) => setState(() => _oraSveglia = v),
+              ),
+              ...buildAttivitaCategoryFields(
+                catItems: catItems,
+                category: _categoria,
+                onAddCategory: _aggiungiCategoria,
+                onManageCategories: _gestisciCategorie,
+                onCategoryChanged: (v) async {
+                  if (v == null) return;
+                  final catIcon = await CategoryService.instance.getCategoryIcon(v);
+                  if (!mounted) return;
+                  setState(() {
+                    _categoria = v;
+                    if (!_iconaPersonalizzataUtente &&
+                        catIcon != null && catIcon.trim().isNotEmpty) {
+                      _imagePath = catIcon.trim();
+                    }
+                  });
+                },
+              ),
+            ],
+          ),
+          fields: {
+            ActivityFormField.notifications: AttivitaAlarmSection(
               isOpen: _ripetizioneAperta,
               onToggle: () => setState(() => _ripetizioneAperta = !_ripetizioneAperta),
               periodicity: _periodicita,
@@ -127,20 +150,9 @@ mixin _EditActivityLayout on _EditActivityStateBase {
                   ),
               ],
             ),
-            ...buildAttivitaExtraFields(
-              amountOpen: _importoAperto,
-              onAmountToggle: () => setState(() => _importoAperto = !_importoAperto),
-              amountController: _importoCtrl,
-              amountLabel: 'Importo (€) - lascia vuoto se non noto',
-              isIncome: _isEntrata,
-              onIncomeChanged: (v) => setState(() => _isEntrata = v),
-              notesOpen: _noteAperte,
-              onNotesToggle: () => setState(() => _noteAperte = !_noteAperte),
-              notesController: _noteCtrl,
-              showNotesMicrophone: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-              onNotesMicrophone: _savingActivity || _voiceBusy ? null : _dettaNote,
-            ),
-            AttivitaAttachmentsSection(
+            ActivityFormField.amount: extraFields[0],
+            ActivityFormField.notes: extraFields[1],
+            ActivityFormField.attachments: AttivitaAttachmentsSection(
               paths: _allegatiPaths,
               isOpen: _allegatiAperti,
               onToggle: () => setState(() => _allegatiAperti = !_allegatiAperti),
@@ -150,38 +162,43 @@ mixin _EditActivityLayout on _EditActivityStateBase {
               existsOnDisk: _allegatiEsistentiSuDisco,
               onOpen: _apriOCondividiAllegato,
             ),
-            AttivitaMapsSection(
+            ActivityFormField.maps: AttivitaMapsSection(
               controller: _mapsCtrl,
               isOpen: _mapsOpen,
               onToggle: () => setState(() => _mapsOpen = !_mapsOpen),
             ),
-            const SizedBox(height: 12),
-            SafeArea(
-              top: false,
-              child: SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1565C0),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
+          },
+          footer: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 12),
+              SafeArea(
+                top: false,
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1565C0),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
                     ),
-                  ),
-                  onPressed: _savingActivity || _voiceBusy ? null : _salva,
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: const Text(
-                    'Salva e chiudi',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
+                    onPressed: _savingActivity || _voiceBusy ? null : _salva,
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text(
+                      'Salva e chiudi',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

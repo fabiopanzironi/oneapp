@@ -29,6 +29,13 @@ public final class AinappAlertsPlugin implements FlutterPlugin {
                     case "testNotification":
                         OrdinaryReminders.testNotification(c);
                         result.success(null); break;
+                    case "getLockscreenDetails":
+                        result.success(Alerts.showDetailsOnLockscreen(c)); break;
+                    case "setLockscreenDetails":
+                        if (!(call.arguments instanceof Boolean))
+                            throw new IllegalArgumentException("Expected a boolean");
+                        Alerts.setDetailsOnLockscreen(c, (Boolean) call.arguments);
+                        result.success(null); break;
                     case "status":
                         Map<String, Boolean> status = new HashMap<>();
                         NotificationManager nm = c.getSystemService(NotificationManager.class);

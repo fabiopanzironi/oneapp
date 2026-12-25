@@ -1,0 +1,128 @@
+AINAPP — AGGIORNAMENTO CUMULATIVO 26.12.25.02 (build 27)
+================================
+
+BASE: flutter_src_20261225_0910.zip (pubspec 1.0.20+21).
+Include tutte le modifiche delle versioni 1.0.22, 1.0.23 e 1.0.24.
+Si puo installare anche sopra la 1.0.25, 1.0.24, 1.0.23 o 1.0.22.
+Questo archivio contiene SOLO i file modificati e nuovi, con i percorsi
+originali. NON è il progetto Flutter completo e NON contiene APK, asset,
+modello Vosk, chiavi di firma o credenziali.
+
+INSTALLAZIONE
+1. Chiudere Ainapp e fare un backup del progetto e dei dati.
+2. Estrarre lo ZIP nella cartella principale del progetto Flutter originale
+   (quella che contiene pubspec.yaml), mantenendo le cartelle e sostituendo
+   i file esistenti corrispondenti.
+3. Da terminale nella cartella del progetto:
+     flutter pub get
+     flutter analyze
+     flutter test test/ainapp_122_regression_test.dart test/activity_form_order_test.dart
+     flutter build apk --release
+   Se il proprio progetto usa gli script di firma e build, conservarli.
+
+VERSIONE
+- Versione visibile Android: 26.12.25.02, configurata in
+  android/app/build.gradle.kts (versionName).
+- Versione Flutter: 26.12.25+27, in pubspec.yaml, per rispettare il
+  formato di versione Flutter. Il numero interno Android è 27.
+- Per cambiare in futuro la versione Android visibile, modificare
+  versionName nel file Gradle e aggiornare il numero di build nel
+  pubspec.yaml (valore dopo +), mantenendolo crescente.
+- Nessuna modifica funzionale rispetto alla versione 1.0.25.
+
+MODIFICHE
+- Riordino dei campi (1.0.25): in creazione e modifica dell'attività
+  l'ordine fisso è Immagine (con Cambia immagine), Titolo, Data e Orario,
+  Categoria (selezionabile ma non spostabile).
+  Le cinque sezioni Notifiche/sveglie/frequenze, Importo, Note, Allegati
+  e Google Maps sono trascinabili tenendo premuta direttamente la loro
+  intestazione, senza maniglie o puntini. Un tap breve apre/chiude
+  la sezione; i controlli al suo interno mantengono le normali azioni.
+  La sezione in trascinamento si solleva, mostra un contorno blu
+  e all'inizio dello spostamento viene richiesto un feedback aptico.
+  La preferenza è comune a creazione e modifica, locale e persistente
+  dopo riavvio, salvata al rilascio, indipendentemente dal salvataggio
+  dell'attività. L'ordine eventualmente salvato nella 1.0.24 viene
+  mantenuto per le cinque sezioni, ignorando immagine e categoria.
+  I dati già inseriti rimangono nei controller e nello stato del modulo.
+  Nessuna modifica al database. Il pulsante Salva rimane in fondo.
+- Notifica anticipata: attiva inizialmente con anticipo di 1 giorno.
+  La preferenza ON/OFF e i minuti vengono memorizzati quando si salva una
+  nuova attività o una modifica esplicita, oppure dalle Impostazioni >
+  Sveglie e avvisi. Le attività preesistenti non vengono riscritte.
+- Cestino: durante il trascinamento, box rosso e icona piena bianca.
+  Nessun pulsante Modifica aggiuntivo; il tap sulla scheda resta invariato.
+  Toast con Ripristina per 3 secondi; dopo il ripristino, nuova conferma
+  per 3 secondi e ritorno immediato in dashboard, tra le attività da eseguire.
+- Note: microfono in creazione e modifica. Prompt "Registra il messaggio",
+  riconoscimento Vosk offline, conclusione dopo 3 secondi di silenzio
+  dopo l'inizio del parlato (limite 45 secondi); il testo è scritto nelle
+  note, aggiungendolo a eventuali note esistenti. Il motore e la voce
+  italiana offline già utilizzati dal progetto devono essere presenti.
+- Allegati: per default dopo le Note, prima di Google Maps; ordine modificabile.
+- Google Maps: coordinate decimali o link HTTPS Google Maps, Incolla
+  dagli appunti, apertura dalla scheda e icona blu semplice a destra
+  nella dashboard. L'app Google Maps è preferita su Android; se assente
+  o non disponibile, viene tentata l'apertura del link esterno.
+  Il nuovo campo è salvato nelle attività ricorrenti, nelle copie e nei
+  backup. L'apertura della posizione può richiedere connessione/dati mappa.
+- SQLite: schema da versione 8 a 9, nuova colonna nullable maps_location;
+  migrazione automatica non distruttiva.
+- Sveglia: popup interna e schermata nativa Android a schermo intero
+  con la grafica opzione 3 approvata e icone ingrandite. Il nome
+  dell'attività è subito sotto Ainapp, con categoria, orario, data e
+  pulsante Interrompi sveglia. Le sveglie contemporanee sono scrollabili.
+- Nuova preferenza in Impostazioni > Sveglie e avvisi:
+  "Mostra dettagli a schermo bloccato" (ON iniziale). Con OFF, la
+  schermata nativa nasconde titolo e dettagli finché il telefono è
+  bloccato; lo sblocco rimane gestito da Android. La notifica di ripiego
+  non mostra il titolo quando la preferenza è OFF.
+- Il pulsante di arresto nativo chiude gli avvisi mostrati e ferma
+  l'audio quando non restano sveglie pendenti. La popup Flutter si
+  aggiorna o si chiude se l'avviso è già stato interrotto sul blocco.
+- Per l'apertura automatica a telefono bloccato sono necessari i permessi
+  Android per notifiche, allarmi esatti e avvisi a schermo intero.
+  Se Android non autorizza il full-screen intent, può mostrare una
+  notifica di sistema; toccandola si apre la schermata Ainapp.
+  Quando si usa un'altra app con telefono sbloccato, Android può
+  preferire una notifica heads-up. Questi limiti non vengono aggirati.
+
+VERIFICHE
+- Verificata con SQLite la creazione dello schema 9 e la migrazione 8→9,
+  conservando i dati esistenti; verificato il ripristino con stato attivo
+  e non eseguito e la conservazione di note e coordinate.
+- Inclusi test Flutter specifici per preferenze, posizione, serializzazione,
+  cestino, popup sveglia, parametri dettatura e preferenza privacy.
+- Aggiunti test per riordino, persistenza, recupero preferenze e
+  riapertura del modulo; non eseguiti in assenza del Flutter SDK.
+- Verificata la struttura dei nuovi sorgenti e la validità XML del drawable;
+  non è stata eseguita una compilazione o verifica su dispositivo.
+- Flutter SDK e toolchain Android non disponibili nell'ambiente di lavoro:
+  compilazione APK e test Flutter non eseguiti. Verificare sul PC e sul
+  dispositivo Android, anche con schermo bloccato e modalità offline.
+
+PROVA CONSIGLIATA SU ANDROID
+1. Impostare una sveglia a pochi minuti, portare l'app in background,
+   bloccare il telefono e attendere.
+2. Con privacy ON, verificare che la scheda Ainapp mostri subito titolo,
+   categoria e scadenza, con icone grandi; premere Interrompi sveglia.
+3. Sbloccare il telefono: la stessa sveglia non deve essere riproposta.
+4. Disattivare Mostra dettagli a schermo bloccato e ripetere:
+   la scheda deve mostrare solo l'avviso generico finché non si sblocca.
+5. Provare due sveglie simultanee e la notifica di ripiego con permesso
+   schermo intero disabilitato. Verificare che gli avvisi ordinari restino
+   invariati.
+
+
+PROVA RIORDINO CAMPI
+1. Creare un'attività, digitare alcune note, tenere premuta l'intestazione
+   Note e spostarla sopra Importo, senza perdere il testo digitato.
+   Verificare che il tap breve continui ad aprire/chiudere la sezione.
+2. Uscire senza salvare, riaprire Nuova attività: lo stesso ordine rimane.
+3. Aprire Modifica attività, spostare Google Maps sopra Note; riaprire
+   Nuova attività e verificare la nuova posizione.
+4. Chiudere e riavviare Ainapp, verificare l'ordine scelto.
+5. Verificare che immagine, titolo, data, orario, categoria e Salva non si spostino,
+   che tutte le sezioni restino modificabili e che un titolo vuoto non
+   consenta il salvataggio anche scorrendo il modulo verso il basso.
+6. Verificare che Cambia immagine e la scelta della categoria funzionino.

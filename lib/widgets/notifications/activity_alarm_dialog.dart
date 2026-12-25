@@ -1,15 +1,79 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../app/app_colors.dart';
 
-/// The native lock-screen stays private; this dialog is shown in unlocked Ainapp.
-class ActivityAlarmDialog extends StatelessWidget {
+/// In-app version of the native alarm card; the same visual hierarchy is used on the lock screen.
+class ActivityAlarmDialog extends StatefulWidget {
   final List<Map<String, dynamic>> alarms;
-  final Future<void> Function() onDismiss;
-  const ActivityAlarmDialog({super.key, required this.alarms, required this.onDismiss});
+  final Future<void> Function(List<int> ids) onDismiss;
+  final Future<List<Map<String, dynamic>>> Function()? refreshAlarms;
+  const ActivityAlarmDialog({super.key, required this.alarms,
+    required this.onDismiss, this.refreshAlarms});
+
+  @override
+  State<ActivityAlarmDialog> createState() => _ActivityAlarmDialogState();
+}
+
+class _ActivityAlarmDialogState extends State<ActivityAlarmDialog> {
+  late List<Map<String, dynamic>> _alarms;
+  Timer? _timer;
+  bool _refreshing = false;
+  bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _alarms = widget.alarms;
+    if (widget.refreshAlarms != null) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _refresh());
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing || _closing || !mounted) return;
+    _refreshing = true;
+    try {
+      final current = await widget.refreshAlarms!();
+      if (!mounted || _closing) return;
+      if (current.isEmpty) {
+        // The native lock-screen stop action may have cleared this alarm.
+        // Never pop an unrelated route above this dialog.
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          _closing = true;
+          Navigator.of(context).pop();
+        }
+      } else if (jsonEncode(current) != jsonEncode(_alarms)) {
+        setState(() => _alarms = current);
+      }
+    } catch (e) {
+      debugPrint('Aggiornamento sveglie: $e');
+    } finally {
+      _refreshing = false;
+    }
+  }
+
+  Future<void> _dismissDisplayed() async {
+    if (_closing) return;
+    _closing = true;
+    try {
+      await widget.onDismiss(_alarms.map((a) => (a['id'] as num?)?.toInt())
+          .whereType<int>().toList());
+    } finally {
+      if (mounted) _closing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     backgroundColor: Colors.white,
+    insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     titlePadding: const EdgeInsets.fromLTRB(21, 20, 21, 0),
     title: Column(
@@ -19,12 +83,15 @@ class ActivityAlarmDialog extends StatelessWidget {
         Row(
           children: [
             SizedBox(
-              width: 28, height: 28,
-              child: Image.asset('assets/ainapp_header_logo.png', fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(Icons.change_history, color: kAppPrimary)),
+              width: 46, height: 46,
+              child: ClipRect(child: OverflowBox(
+                minWidth: 80, maxWidth: 80, minHeight: 80, maxHeight: 80,
+                child: Image.asset('assets/ainapp_header_logo.png', fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.change_history, color: kAppPrimary, size: 44)),
+              )),
             ),
             const SizedBox(width: 6),
-            const Text('Ainapp', style: TextStyle(fontSize: 22,
+            const Text('Ainapp', style: TextStyle(fontSize: 25,
               color: kAppPrimary, fontWeight: FontWeight.w800)),
           ],
         ),
@@ -40,9 +107,9 @@ class ActivityAlarmDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (var i = 0; i < alarms.length; i++) ...[
+            for (var i = 0; i < _alarms.length; i++) ...[
               if (i > 0) const Divider(height: 30),
-              _ActivityAlarmContent(alarm: alarms[i]),
+              _ActivityAlarmContent(alarm: _alarms[i]),
             ],
           ],
         ),
@@ -52,7 +119,7 @@ class ActivityAlarmDialog extends StatelessWidget {
     actions: [
       SizedBox(
         width: 340,
-        child: _StopAlarmButton(onDismiss: onDismiss),
+        child: _StopAlarmButton(onDismiss: _dismissDisplayed),
       ),
     ],
   );
@@ -100,11 +167,11 @@ class _ActivityAlarmContent extends StatelessWidget {
               children: [
                 if (time != null)
                   Row(children: [
-                    const CircleAvatar(radius: 20, backgroundColor: kAppAccentSoft,
-                      child: Icon(Icons.alarm, color: kAppPrimary)),
+                    const CircleAvatar(radius: 33, backgroundColor: kAppAccentSoft,
+                      child: Icon(Icons.alarm, color: kAppPrimary, size: 44)),
                     const SizedBox(width: 10),
                     Expanded(child: Text(time,
-                      style: const TextStyle(fontSize: 36, color: kAppPrimary,
+                      style: const TextStyle(fontSize: 40, color: kAppPrimary,
                         fontWeight: FontWeight.w800))),
                   ]),
                 if (date != null) Padding(

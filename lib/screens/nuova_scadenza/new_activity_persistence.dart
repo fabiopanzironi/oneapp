@@ -25,7 +25,7 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
       return;
     }
-    if (!_formKey.currentState!.validate()) {
+    if (!_formKey.currentState!.validate() || _titoloCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Inserisci un titolo per la scadenza.')),
       );

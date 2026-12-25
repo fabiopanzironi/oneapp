@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:ainapp/models/scadenza.dart';
 import 'package:ainapp/services/activities/activity_maps.dart';
 import 'package:ainapp/services/settings/advance_notification_settings.dart';
+import 'package:ainapp/services/notifications/alarm_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:ainapp/widgets/attivita/activity_trash_drag.dart';
 import 'package:ainapp/widgets/attivita/offline_voice_dialog.dart';
 import 'package:ainapp/widgets/notifications/activity_alarm_dialog.dart';
@@ -79,11 +81,11 @@ void main() {
     var stopped = false;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ActivityAlarmDialog(
       alarms: const [
-        {'title': 'Sveglia: Campo da tennis',
+        {'id': 1, 'title': 'Sveglia: Campo da tennis',
          'body': 'Categoria: Sport\nScadenza: 28/12/2026\nOre 17:00'},
-        {'title': 'Sveglia: Visita', 'body': 'Categoria: Salute\nOre 17:00'},
+        {'id': 2, 'title': 'Sveglia: Visita', 'body': 'Categoria: Salute\nOre 17:00'},
       ],
-      onDismiss: () async { stopped = true; },
+      onDismiss: (ids) async { expect(ids, [1, 2]); stopped = true; },
     ))));
     expect(find.text('Campo da tennis'), findsOneWidget);
     expect(find.text('Sveglia attività'), findsNothing);
@@ -125,4 +127,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, 'portare le palline');
   });
+  test('privacy sveglie nativa: lettura e scrittura della preferenza', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel('ainapp/android_alerts');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var show = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getLockscreenDetails') return show;
+      if (call.method == 'setLockscreenDetails') {
+        show = call.arguments as bool;
+        return null;
+      }
+      return null;
+    });
+    try {
+      expect(await AlarmService.instance.getAndroidLockscreenAlarmDetails(), isTrue);
+      await AlarmService.instance.setAndroidLockscreenAlarmDetails(false);
+      expect(await AlarmService.instance.getAndroidLockscreenAlarmDetails(), isFalse);
+      await AlarmService.instance.setAndroidLockscreenAlarmDetails(true);
+      expect(await AlarmService.instance.getAndroidLockscreenAlarmDetails(), isTrue);
+    } finally {
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('popup interna si chiude quando la schermata nativa ha già fermato la sveglia', (tester) async {
+    List<Map<String, dynamic>> pending = [
+      {'id': 7, 'title': 'Sveglia: Tennis', 'body': 'Categoria: Sport\nOre 17:00'},
+    ];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        child: const Text('Mostra'),
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (_) => ActivityAlarmDialog(
+            alarms: pending,
+            refreshAlarms: () async => pending,
+            onDismiss: (_) async {},
+          ),
+        ),
+      ),
+    ))));
+    await tester.tap(find.text('Mostra'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tennis'), findsOneWidget);
+    pending = [];
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Tennis'), findsNothing);
+    expect(find.text('Mostra'), findsOneWidget);
+  });
+
 }

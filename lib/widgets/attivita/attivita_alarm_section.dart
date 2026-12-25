@@ -59,11 +59,12 @@ class AttivitaAlarmSection extends StatelessWidget {
                     onChanged: onAdvanceChanged,
                   ),
                   if (advanceEnabled)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const Text('Anticipo'),
                         DropdownButton<int>(
+                          isExpanded: true,
                           value: advanceMinutes,
                           items: anticipoOptions
                               .map((o) => DropdownMenuItem(value: o.minuti, child: Text(o.label)))

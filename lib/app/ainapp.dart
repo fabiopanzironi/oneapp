@@ -69,7 +69,6 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
         return;
       }
       _dialogOpen = true;
-      final ids = alarms.map((a) => (a['id'] as num).toInt()).toList();
       await showDialog<void>(
         context: ctx,
         barrierDismissible: false,
@@ -77,7 +76,8 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
           canPop: false,
           child: ActivityAlarmDialog(
             alarms: alarms,
-            onDismiss: () async {
+            refreshAlarms: AlarmService.instance.pendingAndroidAlarms,
+            onDismiss: (ids) async {
               try {
                 await AlarmService.instance.dismissAndroidAlarms(ids);
                 if (dialogContext.mounted) Navigator.of(dialogContext).pop();

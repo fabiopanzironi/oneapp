@@ -246,6 +246,16 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
     var advanceMinutes = advance.minutes;
 
     final androidStatus = await AlarmService.instance.androidStatus();
+    var showLockscreenDetails = true;
+    try {
+      showLockscreenDetails = await AlarmService.instance.getAndroidLockscreenAlarmDetails();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Impossibile leggere la preferenza di privacy.')),
+      );
+      return;
+    }
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -289,6 +299,15 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
                   ),
                 const Divider(),
                 if (AlarmService.instance.isAndroid) ...[
+                  SwitchListTile(
+                    key: const ValueKey('alarm-lockscreen-details'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Mostra dettagli a schermo bloccato'),
+                    subtitle: const Text('Mostra titolo, categoria e scadenza senza sbloccare il telefono.'),
+                    value: showLockscreenDetails,
+                    onChanged: (v) => setModalState(() => showLockscreenDetails = v),
+                  ),
+                  const Divider(),
                   const Text(
                     'Notifiche: vibrazione. Sveglie: suoneria di sistema.',
                   ),
@@ -411,10 +430,13 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
             FilledButton(
               onPressed: () async {
                 try {
+                  if (AlarmService.instance.isAndroid) {
+                    await AlarmService.instance.setAndroidLockscreenAlarmDetails(showLockscreenDetails);
+                  }
                   await AdvanceNotificationSettings(advanceEnabled, advanceMinutes).save();
                 } catch (_) {
                   if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('Impossibile salvare la notifica predefinita.')),
+                    const SnackBar(content: Text('Impossibile salvare le impostazioni delle sveglie.')),
                   );
                   return;
                 }

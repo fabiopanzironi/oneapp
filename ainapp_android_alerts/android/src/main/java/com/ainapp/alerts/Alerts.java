@@ -12,6 +12,17 @@ final class Alerts {
     static final String NORMAL = "ainapp_scadenze_v4", ALARM = "ainapp_sveglie_v3";
     static final int RING_ID = 102; // separate notification tag/ID space
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("ainapp_native_alerts", 0); }
+    static final String LOCKSCREEN_DETAILS = "lockscreen_details";
+    static boolean showDetailsOnLockscreen(Context c) {
+        return prefs(c).getBoolean(LOCKSCREEN_DETAILS, true);
+    }
+    static void setDetailsOnLockscreen(Context c, boolean show) {
+        if (!prefs(c).edit().putBoolean(LOCKSCREEN_DETAILS, show).commit())
+            throw new IllegalStateException("Cannot save alarm privacy setting");
+        if (RingingService.running && pending(c).length() > 0) {
+            c.getSystemService(NotificationManager.class).notify(RING_ID, ringNotification(c));
+        }
+    }
     static JSONObject object(Context c, String key) {
         try { return new JSONObject(prefs(c).getString(key, "{}")); }
         catch (JSONException e) { return new JSONObject(); }
@@ -162,12 +173,15 @@ final class Alerts {
     }
     static Notification ringNotification(Context c) {
         JSONArray items=pending(c);
-        String title=items.length()==1 ? items.optJSONObject(0).optString("title") : "Ainapp: "+items.length()+" sveglie";
+        // The native full-screen UI may show details by explicit preference.
+        // On the notification surface, also respect Android's own lockscreen policy.
+        String title=showDetailsOnLockscreen(c) && items.length()==1
+            ? items.optJSONObject(0).optString("title") : "Ainapp: " + items.length() + (items.length()==1 ? " sveglia" : " sveglie");
         Notification.Builder b=builder(c,ALARM).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title).setContentText("Apri Ainapp o interrompi la sveglia")
             .setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setOnlyAlertOnce(true)
-            .setContentIntent(open(c)).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Interrompi",stop(c));
+            .setContentIntent(fullScreen(c)).addAction(android.R.drawable.ic_menu_close_clear_cancel,"Interrompi",stop(c));
         if (Build.VERSION.SDK_INT<34 || c.getSystemService(NotificationManager.class).canUseFullScreenIntent()) b.setFullScreenIntent(fullScreen(c),true);
         return b.build();
     }

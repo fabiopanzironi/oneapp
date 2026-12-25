@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'activity_reorderable_form.dart';
+
 class AttivitaAccordion extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -18,6 +20,34 @@ class AttivitaAccordion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final drag = ActivityFieldDragScope.maybeOf(context);
+    final header = InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onToggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, color: const Color(0xFF1565C0), size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.black87,
+                ),
+              ),
+            ),
+            Icon(
+              isOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+              color: Colors.black87,
+            ),
+          ],
+        ),
+      ),
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -27,33 +57,16 @@ class AttivitaAccordion extends StatelessWidget {
       ),
       child: Column(
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-              child: Row(
-                children: [
-                  Icon(icon, color: const Color(0xFF1565C0), size: 22),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    isOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                    color: Colors.black87,
-                  ),
-                ],
+          if (drag != null && drag.enabled)
+            ReorderableDelayedDragStartListener(
+              index: drag.index,
+              child: Semantics(
+                hint: 'Tieni premuto per spostare la sezione',
+                child: header,
               ),
-            ),
-          ),
+            )
+          else
+            header,
           if (isOpen) ...[
             Divider(height: 1, color: Colors.grey.shade200),
             Padding(

@@ -1,3 +1,5 @@
+import '../../services/settings/activity_field_order_settings.dart';
+import '../../widgets/attivita/activity_reorderable_form.dart';
 import 'package:flutter/foundation.dart';
 import '../../services/settings/advance_notification_settings.dart';
 import '../../services/activities/activity_maps.dart';

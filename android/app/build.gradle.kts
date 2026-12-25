@@ -36,7 +36,8 @@ android {
         minSdk = maxOf(flutter.minSdkVersion, 23)
         targetSdk = 36
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        // Versione pubblica Ainapp a quattro componenti.
+        versionName = "26.12.25.02"
     }
 
     signingConfigs {

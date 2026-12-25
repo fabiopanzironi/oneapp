@@ -138,6 +138,16 @@ class AlarmService {
     await _native.invokeMethod<void>('dismiss', jsonEncode(ids));
   }
 
+  Future<bool> getAndroidLockscreenAlarmDetails() async {
+    if (!isAndroid) return true;
+    return await _native.invokeMethod<bool>('getLockscreenDetails') ?? true;
+  }
+
+  Future<void> setAndroidLockscreenAlarmDetails(bool enabled) async {
+    if (!isAndroid) return;
+    await _native.invokeMethod<void>('setLockscreenDetails', enabled);
+  }
+
   Future<Map<String, bool>> androidStatus() async {
     if (!isAndroid) return {};
     try {

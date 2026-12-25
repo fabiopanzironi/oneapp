@@ -151,7 +151,12 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
       return;
     }
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate() || _titoloCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Inserisci un titolo per la scadenza.')),
+      );
+      return;
+    }
     if (_categoria.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Seleziona o crea una categoria.')),

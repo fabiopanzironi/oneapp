@@ -4,28 +4,28 @@ import 'package:intl/intl.dart';
 import 'attivita_image_picker.dart';
 import '../../utils/attivita_form_utils.dart';
 
-/// Campi comuni con la stessa geometria del ListView originale.
-List<Widget> buildAttivitaBasicFields({
-  required BuildContext context,
+/// L'immagine è sempre il primo campo, con modifica tramite tap.
+Widget buildAttivitaImageField({
   required String? imagePath,
   required VoidCallback onImageTap,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 14),
+  child: Center(
+    child: AttivitaImageBadge(imagePath: imagePath, onTap: onImageTap),
+  ),
+);
+
+/// Titolo, data e orario restano fissi subito dopo l’immagine.
+List<Widget> buildAttivitaFixedFields({
+  required BuildContext context,
   required TextEditingController titleController,
   required DateTime dueDate,
   required ValueChanged<DateTime> onDateChanged,
   required TimeOfDay dueTime,
   required ValueChanged<TimeOfDay> onTimeChanged,
-  required List<String> catItems,
-  required String? category,
-  required VoidCallback onAddCategory,
-  required VoidCallback onManageCategories,
-  required ValueChanged<String?> onCategoryChanged,
   bool showVoiceInput = false,
   VoidCallback? onVoiceInput,
 }) => [
-  Center(
-    child: AttivitaImageBadge(imagePath: imagePath, onTap: onImageTap),
-  ),
-  const SizedBox(height: 14),
   const Text(
     'Titolo',
     style: TextStyle(
@@ -176,9 +176,22 @@ List<Widget> buildAttivitaBasicFields({
     },
   ),
   const SizedBox(height: 14),
-  Row(
+];
+
+/// Categoria: selezionabile, ma sempre fissa dopo data e orario.
+List<Widget> buildAttivitaCategoryFields({
+  required List<String> catItems,
+  required String? category,
+  required VoidCallback onAddCategory,
+  required VoidCallback onManageCategories,
+  required ValueChanged<String?> onCategoryChanged,
+}) => [
+  Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      const Expanded(
+      const Padding(
+        padding: EdgeInsets.only(right: 6),
         child: Text(
           'Categoria',
           style: TextStyle(
@@ -221,6 +234,7 @@ List<Widget> buildAttivitaBasicFields({
   const SizedBox(height: 6),
   DropdownButtonFormField<String>(
     key: ValueKey(category),
+    isExpanded: true,
     initialValue: catItems.contains(category)
         ? category
         : (catItems.isNotEmpty ? catItems.first : null),
