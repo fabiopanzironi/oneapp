@@ -81,13 +81,13 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   bool _categoriaSceltaUtente = false;
   String _periodicita = 'Una tantum';
   bool _isEntrata = false;
-  DateTime _dataScadenza = DateTime.now().add(const Duration(days: 7));
+  late DateTime _dataScadenza;
 
   bool _svegliaAnticipoAttiva = true;
   int _minutiAnticipoSveglia = 1440;
 
   bool _svegliaAttiva = true;
-  TimeOfDay _oraSveglia = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _oraSveglia = const TimeOfDay(hour: 8, minute: 30);
 
   String? _imagePath;
   bool _iconaPersonalizzataUtente = false;
@@ -104,6 +104,9 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    // Domani nel calendario locale, anche nei cambi di ora legale e di mese.
+    _dataScadenza = DateTime(now.year, now.month, now.day + 1);
     _loadCategories();
     unawaited(_loadAdvanceDefault());
   }
