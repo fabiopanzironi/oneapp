@@ -27,6 +27,7 @@ mixin _EditActivityLayout on _EditActivityStateBase {
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
         actions: [
+          IconButton.filled(tooltip: 'Salva e chiudi', onPressed: _savingActivity || _voiceBusy ? null : _salva, icon: const Icon(Icons.check), style: IconButton.styleFrom(backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)))),
           if (widget.scadenza.id != null)
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert),

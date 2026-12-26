@@ -11,6 +11,7 @@ class ActivityTrashDraggable extends StatelessWidget {
   final bool enabled;
   final VoidCallback onStarted;
   final VoidCallback onEnded;
+  final ValueChanged<DragUpdateDetails>? onUpdate;
 
   const ActivityTrashDraggable({
     super.key,
@@ -18,6 +19,7 @@ class ActivityTrashDraggable extends StatelessWidget {
     required this.child,
     required this.onStarted,
     required this.onEnded,
+    this.onUpdate,
     this.enabled = true,
   });
 
@@ -29,6 +31,7 @@ class ActivityTrashDraggable extends StatelessWidget {
       maxSimultaneousDrags: enabled ? 1 : 0,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: onStarted,
+      onDragUpdate: onUpdate,
       onDragEnd: (_) => onEnded(),
       onDraggableCanceled: (_, __) => onEnded(),
       feedback: Transform.translate(

@@ -38,7 +38,8 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
         val guided: Boolean = false,
         val speechSpeedPercent: Int = 100,
         val initialSilenceMs: Int = 5000,
-        val trailingSilenceMs: Int = if (guided) 2000 else 5000
+        val trailingSilenceMs: Int = if (guided) 2000 else 5000,
+        val tasklistMode: Boolean = false
     ) {
         // Only accessed on the Android main thread.
         var playback: OfflineSummaryPrompt? = null
@@ -55,14 +56,17 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
             when (call.method) {
                 "start" -> begin(Session(result, channel,
                     prompt = call.argument<String>("prompt"),
+                    guided = call.argument<Boolean>("retainModel") == true,
                     speechSpeedPercent = (call.argument<Number>("speechSpeedPercent")?.toInt() ?: 100).coerceIn(75, 150),
                     initialSilenceMs = (call.argument<Number>("initialSilenceMs")?.toInt() ?: 5000).coerceIn(2000, 15000),
-                    trailingSilenceMs = (call.argument<Number>("trailingSilenceMs")?.toInt() ?: 5000).coerceIn(1000, 10000)))
+                    trailingSilenceMs = (call.argument<Number>("trailingSilenceMs")?.toInt() ?: 5000).coerceIn(1000, 10000),
+                    tasklistMode = call.argument<Boolean>("tasklistMode") == true))
                 "stop" -> {
                     session?.takeIf { it.events === channel }?.stop = true
                     result.success(null)
                 }
                 "cancel" -> requestCancel(channel, result)
+                "releaseModel" -> { releaseModel(); result.success(null) }
                 else -> result.notImplemented()
             }
         }
@@ -246,6 +250,7 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                     model = activeModel
                     val activeRecognizer = Recognizer(activeModel, RATE.toFloat())
                     recognizer = activeRecognizer
+                    if (s.tasklistMode) activeRecognizer.setWords(true)
                     val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                     require(min > 0) { "Microfono non disponibile" }
                     val audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
@@ -264,17 +269,60 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                         // initial and trailing waiting intervals can elapse.
                         val maxDurationMs = if (s.events === channel) 45000L else
                             maxOf(15000L, s.initialSilenceMs.toLong() + s.trailingSilenceMs + 8000L)
-                        val deadline = SystemClock.elapsedRealtime() + maxDurationMs
+                        // Tasklist dictation ends on the requested command or silence, not a 45-second cap.
+                        val deadline = if (s.tasklistMode) Long.MAX_VALUE else SystemClock.elapsedRealtime() + maxDurationMs
                         val silence = VoiceSilenceDetector(
                             RATE, initialSilenceMs = s.initialSilenceMs,
                             trailingSilenceMs = s.trailingSilenceMs
                         )
                         var nextLevel = 0L
-                        fun append(json: String) {
-                            val part = JSONObject(json).optString("text").trim()
-                            if (part.isNotEmpty()) segments.add(part)
+                        var tasklistEnded = false
+                        val pendingWords = mutableListOf<String>()
+                        var lastWordEnd = -1.0
+                        fun isEndCommand(phrase: String): Boolean =
+                            phrase.equals("grazie", ignoreCase = true) ||
+                                phrase.equals("stop", ignoreCase = true)
+                        fun appendPhrase(phrase: String) {
+                            if (tasklistEnded) return
+                            val clean = phrase.trim()
+                            if (clean.isEmpty()) return
+                            if (s.tasklistMode && isEndCommand(clean)) tasklistEnded = true
+                            else segments.add(clean)
                         }
-                        while (!s.stop && SystemClock.elapsedRealtime() < deadline) {
+                        fun flushPending() {
+                            if (pendingWords.isNotEmpty()) appendPhrase(pendingWords.joinToString(" "))
+                            pendingWords.clear()
+                        }
+                        fun append(json: String) {
+                            val result = JSONObject(json)
+                            val part = result.optString("text").trim()
+                            if (part.isEmpty()) return
+                            if (!s.tasklistMode) { segments.add(part); return }
+                            if (tasklistEnded) return
+                            val words = result.optJSONArray("result")
+                            if (words == null || words.length() == 0) {
+                                flushPending(); appendPhrase(part); lastWordEnd = -1.0
+                                return
+                            }
+                            for (i in 0 until words.length()) {
+                                val word = words.optJSONObject(i) ?: continue
+                                val start = word.optDouble("start", -1.0)
+                                val end = word.optDouble("end", -1.0)
+                                // Allow a small tolerance for Vosk's word alignment.
+                                // Keep phrase state between recognition results.
+                                if (pendingWords.isNotEmpty() && lastWordEnd >= 0 && start >= 0 &&
+                                    (start - lastWordEnd >= 0.9 || start < lastWordEnd - 0.2)) {
+                                    flushPending()
+                                    if (tasklistEnded) return
+                                }
+                                val token = word.optString("word").trim()
+                                if (token.isNotEmpty()) pendingWords.add(token)
+                                lastWordEnd = end
+                            }
+                            // Vosk finalized a standalone command: no need to wait 3 seconds.
+                            if (pendingWords.size == 1 && isEndCommand(pendingWords[0])) flushPending()
+                        }
+                        while (!s.stop && !tasklistEnded && SystemClock.elapsedRealtime() < deadline) {
                             val count = audio.read(samples, 0, samples.size)
                             if (count < 0) throw IllegalStateException("Lettura del microfono non riuscita.")
                             if (count > 0) {
@@ -297,7 +345,7 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                                 // A Vosk segment boundary is not the end of dictation.
                                 // Respect the initial and trailing silence configured by the user. Since
                                 // the detector counts PCM samples, TTS time is not included.
-                                if (silenceReached) break
+                                if (silenceReached || tasklistEnded) break
                             }
                         }
                         if (!s.cancelled) {
@@ -308,7 +356,8 @@ class OfflineVoiceChannel(private val activity: MainActivity, messenger: BinaryM
                             // Release the recording state before finalizing the transcript.
                             audio.stop()
                             append(activeRecognizer.finalResult)
-                            text = segments.joinToString(" ")
+                            if (s.tasklistMode) flushPending()
+                            text = segments.joinToString(if (s.tasklistMode) "\n" else " ")
                         }
                     }
                 }

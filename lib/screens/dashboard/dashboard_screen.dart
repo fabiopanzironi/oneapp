@@ -5,6 +5,7 @@ import '../../services/activities/activity_maps.dart';
 import '../../services/assets/asset_image_catalog.dart';
 import '../../services/voice/voice_input_settings.dart';
 import '../../widgets/attivita/stato_filter_bar.dart';
+import '../../widgets/attivita/attivita_basic_fields.dart';
 
 import 'dart:io';
 
@@ -24,6 +25,7 @@ import '../../widgets/account/account_settings_dialog.dart';
 import '../../widgets/common/oneapp_top_header.dart';
 import '../modifica_scadenza/modifica_scadenza_screen.dart';
 import '../nuova_scadenza/nuova_scadenza_screen.dart';
+import '../settings/features_screen.dart';
 
 part 'dashboard_alarm_dialogs.dart';
 part 'dashboard_layout.dart';
@@ -33,11 +35,13 @@ part 'dashboard_activity_tile.dart';
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onOpenSync;
   final VoidCallback onOpenRegistration;
+  final VoidCallback? onOpenCategories;
   final ValueNotifier<int>? refreshNotifier;
   const DashboardScreen({
     super.key,
     required this.onOpenSync,
     required this.onOpenRegistration,
+    this.onOpenCategories,
     this.refreshNotifier,
   });
 
@@ -76,6 +80,112 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   int _loadGeneration = 0;
   Scadenza? _draggedActivity;
   bool _movingToTrash = false;
+  bool _scrolling = false;
+  final ScrollController _dashboardScroll = ScrollController();
+  final GlobalKey _dashboardListKey = GlobalKey();
+  Timer? _dragScrollTimer;
+  int _dragScrollDirection = 0;
+  void _updateDragScroll(DragUpdateDetails details) {
+    final box = _dashboardListKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !_dashboardScroll.hasClients) return;
+    final y = box.globalToLocal(details.globalPosition).dy;
+    _dragScrollDirection = y < 72 ? -1 : y > box.size.height - 72 ? 1 : 0;
+    if (_dragScrollDirection == 0) { _dragScrollTimer?.cancel(); _dragScrollTimer = null; return; }
+    _dragScrollTimer ??= Timer.periodic(const Duration(milliseconds: 45), (_) {
+      if (!_dashboardScroll.hasClients || _draggedActivity == null) return;
+      final position = _dashboardScroll.position;
+      final offset = (position.pixels + _dragScrollDirection * 12).clamp(position.minScrollExtent, position.maxScrollExtent).toDouble();
+      if (offset != position.pixels) _dashboardScroll.jumpTo(offset);
+    });
+  }
+  void _stopDragScroll() { _dragScrollTimer?.cancel(); _dragScrollTimer = null; _dragScrollDirection = 0; }
+
+  bool _reordering = false;
+  DateTime _due(Scadenza s) {
+    final parts = s.oraSveglia.split(':');
+    return DateTime(s.dataScadenza.year, s.dataScadenza.month, s.dataScadenza.day, int.tryParse(parts.first) ?? 9, parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0);
+  }
+  List<Scadenza> _dashboardOrdered(Iterable<Scadenza> items) {
+    int chronological(Scadenza a, Scadenza b) {
+      if (a.isScaduta != b.isScaduta) return a.isScaduta ? -1 : 1;
+      final cmp = _due(a).compareTo(_due(b));
+      return cmp != 0 ? cmp : (a.id ?? 0).compareTo(b.id ?? 0);
+    }
+    final ranked = items.where((s) => s.dashboardOrder != null).toList()..sort((a,b) => a.dashboardOrder! == b.dashboardOrder! ? chronological(a,b) : a.dashboardOrder!.compareTo(b.dashboardOrder!));
+    final fresh = items.where((s) => s.dashboardOrder == null).toList()..sort(chronological);
+    for (final s in fresh) {
+      final position = ranked.indexWhere((other) => chronological(s, other) < 0);
+      ranked.insert(position < 0 ? ranked.length : position, s);
+    }
+    return ranked;
+  }
+  Future<void> _reorderActivity(Scadenza moving, int gap, List<Scadenza> filtered) async {
+    if (_reordering || moving.id == null) return;
+    final from = filtered.indexWhere((s) => s.id == moving.id);
+    if (from < 0 || gap == from || gap == from + 1) return;
+    _endTrashDrag();
+    setState(() => _reordering = true);
+    try {
+      final visible = [...filtered]..removeAt(from);
+      final position = gap > from ? gap - 1 : gap;
+      final before = position > 0 ? visible[position - 1] : null;
+      final after = position < visible.length ? visible[position] : null;
+      final all = _dashboardOrdered(_scadenze)..removeWhere((s) => s.id == moving.id);
+      final index = after != null ? all.indexWhere((s) => s.id == after.id) : before != null ? all.indexWhere((s) => s.id == before.id) + 1 : all.length;
+      all.insert(index < 0 ? all.length : index, moving);
+      // Anche se l’utente chiude la proposta data, la posizione viene salvata.
+      await DatabaseHelper.instance.saveDashboardOrder(all.map((s) => s.id!).toList());
+      if (!mounted) return;
+      await _loadData();
+      if (!mounted) return;
+      DateTime proposed = before != null && after != null && _due(before).isBefore(_due(after))
+          ? _due(before).add(Duration(minutes: _due(after).difference(_due(before)).inMinutes ~/ 2))
+          : before != null ? _due(before).add(const Duration(minutes: 30))
+          : after != null ? _due(after).subtract(const Duration(minutes: 30)) : _due(moving);
+      if (before == null || after == null) return;
+      final accepted = await showDialog<DateTime>(context: context,
+        builder: (ctx) => StatefulBuilder(builder: (ctx, update) => Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 430),
+            child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text("Confermare la data e l'orario", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                Row(children: [SizedBox(width: 30, height: 30, child: _leadingScadenza(moving)), const SizedBox(width: 8), Expanded(child: Text(moving.titolo, style: const TextStyle(fontSize: 16,fontWeight: FontWeight.w700)))]),
+                const SizedBox(height: 14),
+                Text('Dopo: ${before.titolo}', style: const TextStyle(fontSize: 13,color: Colors.black54)),
+                const SizedBox(height: 4),
+                Text('Prima: ${after.titolo}', style: const TextStyle(fontSize: 13,color: Colors.black54)),
+                const SizedBox(height: 18),
+                buildAttivitaDateTimeFields(context: ctx, dueDate: proposed,
+                  dueTime: TimeOfDay.fromDateTime(proposed),
+                  onDateChanged: (value) => update(() => proposed = DateTime(value.year,value.month,value.day,proposed.hour,proposed.minute)),
+                  onTimeChanged: (value) => update(() => proposed = DateTime(proposed.year,proposed.month,proposed.day,value.hour,value.minute))),
+                const SizedBox(height: 18),
+                const Text('La posizione verrà mantenuta anche senza modificare la scadenza.', style: TextStyle(fontSize: 12.5,color: Colors.black54)),
+                if (!_due(before).isBefore(proposed) || !proposed.isBefore(_due(after))) const Padding(padding: EdgeInsets.only(top: 6), child: Text('La data proposta non è compresa tra le due scadenze.', style: TextStyle(fontSize: 12,color: Colors.red))),
+                const SizedBox(height: 14),
+                SizedBox(height: 44, child: FilledButton(onPressed: () => Navigator.pop(ctx, proposed), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1565C0)), child: const Text('Conferma'))),
+                const SizedBox(height: 6), TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+              ]),
+            ),
+          ),
+        )));
+      if (!mounted || accepted == null) return;
+      final updated = moving.copyWith(dataScadenza: accepted, oraSveglia: DateFormat('HH:mm').format(accepted), synced: false);
+      await DatabaseHelper.instance.saveDashboardOrder(all.map((s) => s.id!).toList(), rescheduled: updated);
+      if (mounted) await _loadData();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Impossibile salvare lo spostamento.')));
+    } finally { if (mounted) setState(() => _reordering = false); }
+  }
+  Widget _dropGap(int gap, List<Scadenza> visible) {
+    if (_draggedActivity == null) return const SizedBox.shrink();
+    return DragTarget<Scadenza>(onWillAcceptWithDetails: (d) { final from = visible.indexWhere((s) => s.id == d.data.id); return from >= 0 && gap != from && gap != from + 1 && !_reordering; }, onAcceptWithDetails: (d) => _reorderActivity(d.data, gap, visible), builder: (_, candidates, rejected) => AnimatedContainer(duration: const Duration(milliseconds: 100), height: 20, alignment: Alignment.center, child: Container(height: candidates.isEmpty ? 2 : 5, decoration: BoxDecoration(color: candidates.isEmpty ? Colors.blueGrey.shade100 : kAppPrimary, borderRadius: BorderRadius.circular(4)))));
+  }
+
   Timer? _trashToastTimer;
   String? _trashToastText;
   VoidCallback? _trashToastAction;
@@ -113,6 +223,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   }
 
   void _endTrashDrag() {
+    _stopDragScroll();
     if (mounted && _draggedActivity != null) {
       setState(() => _draggedActivity = null);
     }
@@ -224,6 +335,8 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   @override
   void dispose() {
     _trashToastTimer?.cancel();
+    _stopDragScroll();
+    _dashboardScroll.dispose();
     _ricercaCtrl.dispose();
     widget.refreshNotifier?.removeListener(_onExternalRefresh);
     WidgetsBinding.instance.removeObserver(this);

@@ -21,11 +21,13 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.mic_none, color: kAppPrimary),
-              title: const Text('Inserimento vocale'),
-              subtitle: const Text('Guidato o libero'),
+              title: const Text('Impostazioni vocali'),
+              subtitle: const Text('Guida, voce e tempi di ascolto'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.pop(ctx, 'voice'),
             ),
+            const Divider(),
+            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.tune, color: kAppPrimary), title: const Text('Funzionalità'), subtitle: const Text('Visibilità e ordine delle sezioni'), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.pop(ctx, 'features')), 
           ],
         ),
         actions: [
@@ -39,6 +41,7 @@ mixin _DashboardAlarmDialogs on _DashboardStateBase {
     if (!mounted) return;
     if (section == 'alarms') await _apriDialogImpostazioniAvvisi();
     if (section == 'voice') await _apriImpostazioniVocali();
+    if (section == 'features') await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FeaturesScreen()));
   }
 
   Future<void> _apriImpostazioniVocali() async {

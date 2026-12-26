@@ -26,7 +26,8 @@ mixin _CardLayout on _CardsStateBase {
                       color: Colors.white,
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
-                        onTap: () => _visualizzaCartaNitida(card),
+                        onTap: () => _modificaCartaDialog(card),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         leading: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [

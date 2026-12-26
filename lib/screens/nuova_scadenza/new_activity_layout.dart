@@ -29,7 +29,7 @@ mixin _NewActivityLayout on _NewActivityStateBase {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: const OneAppTopHeader(),
+      appBar: OneAppTopHeader(actions: [Padding(padding: const EdgeInsets.only(right: 12), child: IconButton.filled(tooltip: 'Salva e chiudi', onPressed: !_advanceLoaded || _savingActivity || _voiceBusy ? null : _salva, icon: const Icon(Icons.check), style: IconButton.styleFrom(backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)))))]),
       body: !_advanceLoaded ? const Center(child: CircularProgressIndicator()) : Form(
         key: _formKey,
         child: ActivityReorderableForm(
@@ -44,6 +44,8 @@ mixin _NewActivityLayout on _NewActivityStateBase {
               ...buildAttivitaFixedFields(
                 context: context,
                 titleController: _titoloCtrl,
+                autofocusTitle: true,
+                highlightEmptyTitle: true,
                 showVoiceInput:
                     !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
                 onVoiceInput: _savingActivity || _voiceBusy

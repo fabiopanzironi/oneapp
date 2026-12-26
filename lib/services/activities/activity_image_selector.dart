@@ -29,6 +29,17 @@ class ActivityImageSelector {
   // Most specific topics first; each list contains real filename labels or
   // semantic alternatives. Missing alternatives are simply skipped.
   static const _rules = <(List<String>, List<String>)>[
+    (['jogging'], ['jogging', 'corsa']),
+    (['corsa', 'running'], ['corsa', 'scarpa da corsa']),
+    (['pesi', 'manubri', 'palestra'], ['manubri', 'manubrio']),
+    (['skateboard'], ['skateboard']),
+    (['snowboard'], ['snowboard']),
+    (['sci', 'sciare'], ['sci', 'maschera da sci']),
+    (['carte da gioco', 'gioco a carte'], ['carte da gioco']),
+    (['surf'], ['surf']),
+    (['benzinaio', 'benzina', 'carburante'], ['benzina']),
+    (['meccanico', 'officina', 'tagliando'], ['chiave inglese']),
+    (['muratore', 'muratura'], ['muratore']),
     (
       ['dentista', 'odontoiatra', 'dentale', 'denti', 'dente'],
       ['dentista', 'dente', 'denti', 'primo soccorso', 'medico', 'salute'],

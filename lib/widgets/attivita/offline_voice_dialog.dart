@@ -123,11 +123,21 @@ Future<String?> recordOfflineNotes(BuildContext context) async {
   );
 }
 
+/// Preserve pauses between dictated tasks. Notes and guided activities remain unchanged.
+Future<String?> recordOfflineTasklist(BuildContext context) async {
+  final timing = await VoiceInputSettings.getTiming();
+  final speed = await VoiceInputSettings.getSpeechSpeed();
+  if (!context.mounted) return null;
+  return showDialog<String>(context: context, barrierDismissible: false,
+    builder: (_) => _OfflineVoiceDialog(timing: timing.copyWith(freePauseSeconds: 3), notesMode: true, tasklistMode: true, speechSpeedPercent: speed));
+}
+
 class _OfflineVoiceDialog extends StatefulWidget {
   final VoiceTimingSettings timing;
   final bool notesMode;
+  final bool tasklistMode;
   final int speechSpeedPercent;
-  const _OfflineVoiceDialog({required this.timing, this.notesMode = false, this.speechSpeedPercent = 100});
+  const _OfflineVoiceDialog({required this.timing, this.notesMode = false, this.tasklistMode = false, this.speechSpeedPercent = 100});
   @override
   State<_OfflineVoiceDialog> createState() => _OfflineVoiceDialogState();
 }
@@ -185,7 +195,8 @@ class _OfflineVoiceDialogState extends State<_OfflineVoiceDialog> {
         'start',
         <String, Object>{
           ...widget.timing.channelArguments(guided: false),
-          if (widget.notesMode) 'prompt': 'Registra il messaggio',
+          if (widget.notesMode) 'prompt': widget.tasklistMode ? 'Registra le voci della tasklist' : 'Registra il messaggio',
+          if (widget.tasklistMode) 'tasklistMode': true,
           if (widget.notesMode) 'speechSpeedPercent': widget.speechSpeedPercent,
         },
       );
@@ -288,7 +299,7 @@ class _OfflineVoiceDialogState extends State<_OfflineVoiceDialog> {
         },
         child: AlertDialog(
           backgroundColor: Colors.white,
-          title: const Text('Registra il messaggio', textAlign: TextAlign.center),
+          title: Text(widget.tasklistMode ? 'Registra le voci della tasklist' : 'Registra il messaggio', textAlign: TextAlign.center),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,

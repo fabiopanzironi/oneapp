@@ -24,7 +24,8 @@ class _DatabaseCards {
   Future<int> updateCard(FedeltaCard card) async {
     if (card.id == null) return 0;
     final db = await _owner.database;
-    final map = card.toMap()..remove('id');
+    // The dedicated reorder operation is the only writer of sortOrder.
+    final map = card.toMap()..remove('id')..remove('sortOrder');
     return db.update('cards', map, where: 'id = ?', whereArgs: [card.id]);
   }
 

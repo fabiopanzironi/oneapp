@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../models/fedelta_card.dart';
 import '../../models/scadenza.dart';
+import 'activity_restore_transaction.dart';
 
 part 'database_results.dart';
 part 'database_import.dart';
@@ -23,7 +24,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _dbName = 'ainapp_scadenze.db';
-  static const int _dbVersion = 9;
+  static const int _dbVersion = 12;
 
   Database? _db;
   final _opening = InFlight<Database>();
@@ -123,6 +124,7 @@ class DatabaseHelper {
       'note': 'TEXT',
       'maps_location': 'TEXT',
       'deleted_at': 'TEXT',
+      'dashboard_order': 'INTEGER',
     };
     final columns = await db.rawQuery('PRAGMA table_info(scadenze)');
     final names = columns.map((row) => row['name']).toSet();
@@ -141,6 +143,8 @@ class DatabaseHelper {
       _DatabaseActivities(this).insertScadenza(s);
   Future<List<int>> insertScadenze(List<Scadenza> items) =>
       _DatabaseActivities(this).insertScadenze(items);
+  Future<int> restoreActivitiesFromBackup(List<Scadenza> items, {required bool replaceExisting}) =>
+      _DatabaseActivities(this).restoreActivitiesFromBackup(items, replaceExisting: replaceExisting);
   Future<Scadenza?> getScadenzaById(int id) =>
       _DatabaseActivities(this).getScadenzaById(id);
   Future<List<Scadenza>> getAllScadenze({bool includeTrash = false}) =>
@@ -150,6 +154,22 @@ class DatabaseHelper {
       _DatabaseActivities(this).restoreScadenza(id);
   Future<int> updateScadenza(Scadenza s) =>
       _DatabaseActivities(this).updateScadenza(s);
+  Future<void> saveDashboardOrder(List<int> ids, {Scadenza? rescheduled}) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (var i = 0; i < ids.length; i++) {
+        final values = <String, Object?>{'dashboard_order': i, 'synced': 0};
+        if (rescheduled != null && rescheduled.id == ids[i]) {
+          values['data_scadenza'] = rescheduled.dataScadenza.toIso8601String();
+          values['ora_sveglia'] = rescheduled.oraSveglia;
+        }
+        batch.update('scadenze', values, where: 'id = ? AND deleted_at IS NULL', whereArgs: [ids[i]]);
+      }
+      await batch.commit(noResult: true);
+    });
+    _notifyDbChanged();
+  }
   Future<int> deleteScadenza(int id) =>
       _DatabaseActivities(this).deleteScadenza(id);
 

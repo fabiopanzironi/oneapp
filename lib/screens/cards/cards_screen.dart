@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +60,8 @@ abstract class _CardsStateBase extends State<CardsScreen> {
   Future<void> _confermaEliminaCard(FedeltaCard card);
 
   Future<void> _aggiungiCartaDialog();
+
+  Future<void> _modificaCartaDialog(FedeltaCard card);
 
   Future<File?> _risolviFileImmagine(String rawPath);
 

@@ -29,7 +29,7 @@ mixin _DashboardLayout on _DashboardStateBase {
     final gruppiMultipli = gruppiSveglieOggi.where((g) => g.count > 1).toList();
 
     final viewingTrash = _filtroStato == FiltroStatoReminder.eliminate;
-    final filtrate =
+    final filteredRaw =
         (viewingTrash ? _deletedActivities : _scadenze).where((s) {
           if (viewingTrash) return _corrispondeRicerca(s);
           if (_filtroCategoria != 'Tutte' && s.categoria != _filtroCategoria) {
@@ -55,13 +55,8 @@ mixin _DashboardLayout on _DashboardStateBase {
             case FiltroStatoReminder.eliminate:
               return false;
           }
-        }).toList()..sort((a, b) {
-          if (viewingTrash) return b.deletedAt!.compareTo(a.deletedAt!);
-          if (a.isScaduta != b.isScaduta) {
-            return a.isScaduta ? -1 : 1;
-          }
-          return a.dataScadenza.compareTo(b.dataScadenza);
-        });
+        }).toList();
+    final filtrate = viewingTrash ? (filteredRaw..sort((a,b) => b.deletedAt!.compareTo(a.deletedAt!))) : _dashboardOrdered(filteredRaw);
 
     final headerItems = <Widget>[
       if (AlarmService.instance.isAndroid)
@@ -229,7 +224,7 @@ mixin _DashboardLayout on _DashboardStateBase {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
-        enableCardToggle: true,
+        enableCardToggle: false,
         actions: [
           IconButton(
             icon: Icon(_ricercaAperta ? Icons.search_off : Icons.search),
@@ -290,6 +285,8 @@ mixin _DashboardLayout on _DashboardStateBase {
                 widget.onOpenSync();
               } else if (value == 'impostazioni_avvisi') {
                 await _apriImpostazioni();
+              } else if (value == 'categorie') {
+                if (widget.onOpenCategories != null) { widget.onOpenCategories!(); } else { await CategoryService.instance.showManageCategoriesDialog(context); if (mounted) await _loadData(); }
               } else if (value == 'account') {
                 final updated = await showAccountSettingsDialog(context);
                 if (!mounted || !context.mounted) return;
@@ -312,7 +309,7 @@ mixin _DashboardLayout on _DashboardStateBase {
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(Icons.storage, color: kAppPrimary),
-                    title: Text('Database'),
+                    title: Text('Backup e Restore'),
                   ),
                 ),
                 const PopupMenuItem<String>(
@@ -324,6 +321,7 @@ mixin _DashboardLayout on _DashboardStateBase {
                     title: Text('Impostazioni'),
                   ),
                 ),
+                const PopupMenuItem<String>(value: 'categorie', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.folder_outlined, color: kAppPrimary), title: Text('Categorie'))),
                 PopupMenuItem<String>(
                   value: 'account',
                   child: ListTile(
@@ -348,7 +346,16 @@ mixin _DashboardLayout on _DashboardStateBase {
           Positioned.fill(
             child: RefreshIndicator(
               onRefresh: () => _loadData(checkStartupMultiAlarm: false),
-              child: ListView.builder(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification.depth != 0) return false;
+                  if (notification is ScrollStartNotification && !_scrolling) setState(() => _scrolling = true);
+                  if (notification is ScrollEndNotification && _scrolling) setState(() => _scrolling = false);
+                  return false;
+                },
+                child: ListView.builder(
+                key: _dashboardListKey,
+                controller: _dashboardScroll,
                 padding: const EdgeInsets.all(16),
                 itemCount:
                     headerItems.length +
@@ -366,17 +373,23 @@ mixin _DashboardLayout on _DashboardStateBase {
                         key: ValueKey(activity.id),
                         child: _deletedActivityTile(activity),
                       );
-                    return ActivityTrashDraggable(
+                    return Column(key: ValueKey('row-${activity.id}'), children: [
+                      _dropGap(activityIndex, filtrate),
+                      ActivityTrashDraggable(
                       key: ValueKey(activity.id),
                       activity: activity,
-                      enabled: !_movingToTrash,
+                      enabled: !_movingToTrash && !_reordering,
                       onStarted: () => _startTrashDrag(activity),
                       onEnded: _endTrashDrag,
+                      onUpdate: _updateDragScroll,
                       child: _scadenzaTile(activity),
-                    );
+                    ),
+                    if (activityIndex == filtrate.length - 1) _dropGap(filtrate.length, filtrate),
+                    ]);
                   }
                   return const SizedBox(height: 80);
                 },
+              ),
               ),
             ),
           ),
@@ -419,7 +432,7 @@ mixin _DashboardLayout on _DashboardStateBase {
             ),
         ],
       ),
-      floatingActionButton: viewingTrash
+      floatingActionButton: viewingTrash || _scrolling || _draggedActivity != null
           ? null
           : Padding(
               padding: EdgeInsets.only(
@@ -438,7 +451,7 @@ mixin _DashboardLayout on _DashboardStateBase {
                 },
                 icon: const Icon(Icons.add),
                 label: const Text(
-                  'Nuova Scadenza',
+                  'Nuova attività',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),

@@ -24,6 +24,8 @@ List<Widget> buildAttivitaFixedFields({
   required TimeOfDay dueTime,
   required ValueChanged<TimeOfDay> onTimeChanged,
   bool showVoiceInput = false,
+  bool autofocusTitle = false,
+  bool highlightEmptyTitle = false,
   VoidCallback? onVoiceInput,
 }) => [
   const Text(
@@ -39,7 +41,7 @@ List<Widget> buildAttivitaFixedFields({
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: _activityTitleField(titleController)),
+        Expanded(child: _activityTitleField(titleController, autofocus: autofocusTitle, highlightEmpty: highlightEmptyTitle)),
         const SizedBox(width: 8),
         SizedBox(
           width: 48,
@@ -72,9 +74,21 @@ List<Widget> buildAttivitaFixedFields({
       ),
     ),
   ] else
-    _activityTitleField(titleController),
+    _activityTitleField(titleController, autofocus: autofocusTitle, highlightEmpty: highlightEmptyTitle),
   const SizedBox(height: 14),
-  LayoutBuilder(
+  buildAttivitaDateTimeFields(context: context, dueDate: dueDate,
+    onDateChanged: onDateChanged, dueTime: dueTime, onTimeChanged: onTimeChanged),
+  const SizedBox(height: 14),
+];
+
+/// Shared by the activity editor and the Dashboard rescheduling dialog.
+Widget buildAttivitaDateTimeFields({
+  required BuildContext context,
+  required DateTime dueDate,
+  required ValueChanged<DateTime> onDateChanged,
+  required TimeOfDay dueTime,
+  required ValueChanged<TimeOfDay> onTimeChanged,
+}) => LayoutBuilder(
     builder: (context, constraints) {
       final labelStyle = const TextStyle(
         fontSize: 15,
@@ -135,8 +149,8 @@ List<Widget> buildAttivitaFixedFields({
           final picked = await showDatePicker(
             context: context,
             initialDate: dueDate,
-            firstDate: DateTime(2020),
-            lastDate: DateTime(2040),
+            firstDate: dueDate.isBefore(DateTime(2020)) ? DateTime(dueDate.year) : DateTime(2020),
+            lastDate: dueDate.isAfter(DateTime(2040, 12, 31)) ? DateTime(dueDate.year, 12, 31) : DateTime(2040, 12, 31),
           );
           if (picked != null && context.mounted) onDateChanged(picked);
         },
@@ -174,9 +188,7 @@ List<Widget> buildAttivitaFixedFields({
         ],
       );
     },
-  ),
-  const SizedBox(height: 14),
-];
+  );
 
 /// Categoria: selezionabile, ma sempre fissa dopo data e orario.
 List<Widget> buildAttivitaCategoryFields({
@@ -257,24 +269,32 @@ List<Widget> buildAttivitaCategoryFields({
   const SizedBox(height: 16),
 ];
 
-Widget _activityTitleField(TextEditingController titleController) =>
-    TextFormField(
-      controller: titleController,
-      decoration: InputDecoration(
-        hintText: 'Es. Bolletta luce',
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
+Widget _activityTitleField(
+  TextEditingController titleController, {
+  bool autofocus = false,
+  bool highlightEmpty = false,
+}) => ValueListenableBuilder<TextEditingValue>(
+  valueListenable: titleController,
+  builder: (context, value, _) => TextFormField(
+    controller: titleController,
+    autofocus: autofocus,
+    decoration: InputDecoration(
+      hintText: 'Es. Bolletta luce',
+      filled: highlightEmpty,
+      fillColor: highlightEmpty && value.text.isEmpty
+          ? const Color(0xFFFFF6CE)
+          : Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: Colors.grey.shade300),
       ),
-      validator: (v) =>
-          (v == null || v.trim().isEmpty) ? 'Inserisci un titolo' : null,
-    );
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+    ),
+    validator: (v) =>
+        (v == null || v.trim().isEmpty) ? 'Inserisci un titolo' : null,
+  ),
+);

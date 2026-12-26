@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app/app_colors.dart';
 import '../../models/scadenza.dart';
+import '../../services/backup/activity_backup_codec.dart';
 import '../../services/categories/category_service.dart';
 import '../../services/database/database_helper.dart';
 import '../../services/notifications/alarm_service.dart';
@@ -67,21 +68,9 @@ abstract class _DatabaseScreenStateBase extends State<SyncLanScreen> {
 
   Future<void> _eseguiBackup();
 
-  Future<bool?> _chiediAvvisoBackupPrimaDiImport();
+  Future<bool?> _chiediOpzioniRestore();
 
-  List<dynamic> _estraiListaScadenze(dynamic decoded);
-
-  dynamic _parseDataScadenza(dynamic rawVal);
-
-  double? _parseImporto(dynamic rawVal);
-
-  int _parseBoolInt(dynamic rawVal, {int fallback = 0});
-
-  Map<String, dynamic> _normalizzaRecord(Map<String, dynamic> raw);
-
-  Future<int> _salvaRecordNelDb(Map<String, dynamic> rawMap);
-
-  Future<void> _avviaImport();
+  Future<void> _avviaRestore();
 
   Future<void> _apriDialogResetTotale();
 

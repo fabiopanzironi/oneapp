@@ -40,7 +40,7 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && Navigator.of(context).canPop()) {
+        if (!busy && !didPop && Navigator.of(context).canPop()) {
           Navigator.of(context).pop(true);
         }
       },
@@ -48,7 +48,7 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
         backgroundColor: Colors.white,
         appBar: OneAppTopHeader(
           onOpenDatabase: () {
-            if (Navigator.of(context).canPop()) {
+            if (!busy && Navigator.of(context).canPop()) {
               Navigator.of(context).pop(true);
             }
           },
@@ -59,7 +59,7 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Backup e Importazione Database',
+                'Backup e Restore',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
@@ -85,7 +85,7 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
               ),
               const SizedBox(height: 12),
               ElevatedButton.icon(
-                onPressed: busy ? null : _avviaImport,
+                onPressed: busy ? null : _avviaRestore,
                 icon: _importing
                     ? const SizedBox(
                         width: 18,
@@ -93,7 +93,7 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.file_download_done),
-                label: Text(_importing ? 'Importazione in corso...' : 'Import'),
+                label: Text(_importing ? 'Restore in corso...' : 'Restore'),
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(

@@ -108,6 +108,16 @@ class _DatabaseActivities {
     return ids;
   }
 
+  Future<int> restoreActivitiesFromBackup(List<Scadenza> items, {required bool replaceExisting}) async {
+    if (items.isEmpty) throw const FormatException('Il backup non contiene attività.');
+    final db = await _owner.database;
+    final cols = await _owner._ensureScadenzeColumns(db);
+    final rows = items.map((item) => _mapScadenzaForColumns(cols, item)).toList();
+    final count = await restoreActivityRows(db, rows, replaceExisting: replaceExisting);
+    _owner._notifyDbChanged();
+    return count;
+  }
+
   Future<Scadenza?> getScadenzaById(int id) async {
     final db = await _owner.database;
     final rows = await db.query(
@@ -137,6 +147,8 @@ class _DatabaseActivities {
     if (s.id == null) return 0;
     final db = await _owner.database;
     final filteredMap = await _sanitizeScadenzaMap(db, s);
+    // L’ordine manuale cambia solo attraverso la Dashboard.
+    filteredMap.remove('dashboard_order');
     final count = await db.update(
       'scadenze',
       filteredMap,

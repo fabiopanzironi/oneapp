@@ -12,7 +12,7 @@ class _DatabaseImport {
 
     try {
       final differences = <String>[];
-      const expectedTables = ['scadenze', 'cards', 'categorie'];
+      const expectedTables = ['scadenze', 'cards', 'categorie', 'tasklists'];
 
       for (final table in expectedTables) {
         final localCols = await _owner._getTableColumns(localDb, table);
@@ -91,6 +91,13 @@ class _DatabaseImport {
       final extScadCols = await _owner._getTableColumns(extDb, 'scadenze');
       final extCardCols = await _owner._getTableColumns(extDb, 'cards');
       final extCatCols = await _owner._getTableColumns(extDb, 'categorie');
+      final extTaskCols = await _owner._getTableColumns(extDb, 'tasklists');
+      final extTasks = extTaskCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query(
+        'tasklists',
+        orderBy: extTaskCols.containsKey('manual_order')
+            ? 'manual_order IS NOT NULL ASC, manual_order ASC, created_at DESC, id DESC'
+            : 'created_at DESC, id DESC',
+      );
 
       final extScadenzeRows =
           extScadCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query('scadenze');
@@ -104,8 +111,27 @@ class _DatabaseImport {
           if (extScadCols.isNotEmpty) await txn.delete('scadenze');
           if (extCardCols.isNotEmpty) await txn.delete('cards');
           if (extCatCols.isNotEmpty) await txn.delete('categorie');
+          if (extTaskCols.isNotEmpty) await txn.delete('tasklists');
         }
 
+        // When appending a full database, preserve both groups' relative
+        // manual orders; duplicate ranks must not interleave the lists.
+        var nextTaskRank = 0;
+        if (!replaceExisting && extTasks.isNotEmpty) {
+          final current = await txn.query('tasklists', columns: ['id'],
+            orderBy: 'manual_order IS NOT NULL ASC, manual_order ASC, created_at DESC, id DESC');
+          final batch = txn.batch();
+          for (final row in current) {
+            batch.update('tasklists', {'manual_order': nextTaskRank++},
+              where: 'id = ?', whereArgs: [row['id']]);
+          }
+          await batch.commit(noResult: true);
+        }
+        for (final row in extTasks) {
+          final mapped = <String, Object?>{for (final key in ['title', 'created_at', 'items', 'completed', 'deleted_at', 'image_path', 'background_color', 'foreground_color', 'manual_order']) if (row.containsKey(key)) key: row[key]};
+          if (!replaceExisting) mapped['manual_order'] = nextTaskRank++;
+          await txn.insert('tasklists', mapped);
+        }
         for (final row in extCatRows) {
           final nome = (row['nome'] ?? row['name'] ?? '').toString().trim();
           if (nome.isEmpty) continue;

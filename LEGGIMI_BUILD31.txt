@@ -1,0 +1,257 @@
+AINAPP — AGGIORNAMENTO CUMULATIVO 26.12.25.02 (build 31)
+
+ULTIME MODIFICHE CONFERMATE
+
+1. NUOVA ATTIVITÀ E NUOVA TASKLIST
+- Focus automatico sul Titolo all'apertura; tastiera pronta per la digitazione.
+- Sfondo giallo tenue #FFF6CE quando il titolo è vuoto, bianco non appena viene digitato un carattere o inserito testo tramite voce.
+- Cancellando il testo il campo torna giallo. I campi degli editor esistenti non vengono evidenziati automaticamente.
+
+2. TASKLIST — DRAG AND DROP
+- Pressione prolungata sulla scheda o su una voce, senza maniglia aggiuntiva. Le azioni della scheda sono ora accessibili con il menu a tre puntini per non contendere il gesto di trascinamento.
+- Le tasklist attive ed eseguite possono essere riordinate. Il cestino non è riordinabile. Le date non vengono cambiate. È memorizzata la posizione manuale in una colonna SQLite separata (manual_order). L'ordine resta al riavvio.
+- Nuove tasklist in cima, seguite dall'ordine personalizzato. Riordino di un sottoinsieme filtrato mantiene al loro posto le tasklist non visibili.
+- All'interno di una tasklist le voci sono riordinabili con pressione prolungata; lo stato delle checkbox non viene alterato e l'ordine è registrato premendo Salva e chiudi.
+- Schema DB 12: migrazione non distruttiva dalla versione 11 o precedenti. Il backup completo SQLite contiene la posizione; l'importazione completa conserva l'ordine interno delle tasklist importate e di quelle già presenti. Il backup JSON dalla schermata Backup e Restore resta limitato alle attività.
+
+3. TASKLIST — RICONOSCIMENTO VOCALE GUIDATO OFFLINE
+- Fase 1: Sintesi vocale: “Dimmi il titolo della nuova tasklist”. Attende fino a 3 secondi di silenzio iniziale o successivo alla risposta. Se non riconosce un titolo, procede alla fase successiva lasciando quello già presente o il campo vuoto da compilare.
+- Fase 2: “Scandisci ogni voce singolarmente, con una pausa di un secondo tra una voce e l’altra. Per terminare, di’ grazie o stop.”
+- Riconoscimento con Vosk locale. Le pause di circa un secondo, stimate dai timestamp delle singole parole (tolleranza 0,9 s), separano le voci. Una frase coordinata può essere una sola voce. I comandi standalone GRAZIE/STOP vengono esclusi e interrompono la dettatura una volta riconosciuti; anche 3 secondi di silenzio terminano. La fase delle voci non ha il precedente limite di 45 secondi.
+- Inserimento automatico delle voci, nell'ordine riconosciuto, nell'editor per il controllo e il salvataggio. I pulsanti Continua, Termina e Annulla restano disponibili. Il modello è trattenuto fra le due fasi e rilasciato alla fine; tempi di attesa conteggiati dopo la guida vocale, non durante la sintesi.
+- Le normali attività e le note mantengono le modalità precedenti. La dettatura e la qualità della segmentazione dipendono dal modello locale, dalla pronuncia e dall'ambiente acustico; richiedono verifica su dispositivo.
+
+4. CARD
+- Toccando la scheda si apre un editor a popup bianco, coerente con Ainapp, con anteprima e possibilità di ingrandire la foto, nome/negozio e numero/codice della card.
+- Galleria, fotocamera, ritaglio opzionale e rimozione dell'immagine. Non viene scritto nulla nel database fino a Salva e chiudi; Annulla/chiudi conserva i dati originali.
+- Le nuove foto selezionate sono copiate nella cartella locale persistente prima del salvataggio. Il riordino della Card è indipendente dai dati anagrafici: l'aggiornamento non modifica sortOrder. Anche Nuova Card usa il medesimo editor.
+- Visualizzazione ingrandita e codice selezionabile, senza perdere il form. Su Web il ritaglio locale resta non supportato.
+
+VERSIONE E INSTALLAZIONE
+Versione Android visibile 26.12.25.02; pubspec.yaml: 26.12.25+31; schema DB 12.
+Archivio cumulativo di modifica, NON progetto Flutter completo e NON APK.
+Fare prima un backup del progetto e dei dati. Estrarre nella cartella radice C:\Applications\Ainapp\flutter_app conservando i percorsi e sovrascrivendo soltanto i file contenuti. Conservare file originali non inclusi, asset, modello Vosk e firma.
+Eseguire da PowerShell:
+  flutter pub get
+  flutter analyze
+  flutter test
+  flutter build apk --release
+Installare l'APK come aggiornamento con la stessa firma senza disinstallare l'app.
+Il pacchetto contiene tutti i sorgenti/asset cumulativi del build 30 e i nuovi file.
+
+VERIFICHE
+- Archivio verificato per integrità e copertura del build precedente.
+- Controlli statici dei delimitatori, degli import nuovi e dei file necessari. Simulazione SQLite con schema reale e ordinamento manuale: migrazione, mantenimento delle date, filtro, nuove liste, conservazione del cestino.
+- Test Flutter aggiunti per parsing guidato e ordine delle voci/checkbox. Flutter/Dart, Kotlin e Android SDK non sono disponibili in questo ambiente: non sono stati eseguiti compilazione APK, flutter analyze, flutter test o collaudo sul telefono. Le anteprime grafiche sono mockup, non screenshot da una build Android.
+- Testare almeno: nuova attività con focus, trascinamento liste e voci, voce con e senza titolo e i tre modi di terminare, modifica Card (salva, chiudi senza salvare, cambia foto, ritaglia e rimuovi), riapertura app e aggiornamento DB da build 30, prima di distribuire.
+
+STORICO DEI BUILD PRECEDENTI
+Le note storiche descrivono le versioni precedenti; per funzionalità sovrascritte e schema DB vale la sezione build 31 sopra.
+
+AINAPP — AGGIORNAMENTO CUMULATIVO 26.12.25.02 (build 30)
+
+BACKUP E RESTORE
+- Menu e schermata rinominati Backup e Restore; pulsante Import sostituito da Restore.
+- Popup con checkbox "Sovrascrivi i dati esistenti", selezionato inizialmente a ogni apertura.
+- Con la spunta: sostituisce le attività esistenti (comprese quelle nel cestino) con quelle del backup.
+- Senza spunta: aggiunge le attività recuperate, lasciando intatte quelle esistenti. I record importati ricevono ID nuovi; le serie ricorrenti importate sono separate da quelle già presenti e l'ordine manuale importato viene aggiunto dopo quello esistente. Ripetendo il Restore dello stesso backup in append possono essere create copie.
+- File interamente validato prima della scrittura; transazione SQLite atomica. Annullamento, file vuoto o non valido e inserimento fallito non cancellano i dati.
+- Conteggi e sveglie ricaricati dopo il Restore.
+- Ambito: il formato JSON di Backup/Restore dalla schermata Ainapp contiene le attività (incluse quelle nel cestino), non Tasklist, Card o i file binari degli allegati. Le categorie esistenti rimangono; vengono aggiunte quelle mancanti associate alle attività importate. I file allegati e le immagini personali sono rappresentati dai rispettivi percorsi, non incorporati nel JSON.
+
+VERSIONE E INSTALLAZIONE
+Versione Android visibile: 26.12.25.02. Flutter: 26.12.25+30. Schema DB: 11 (nessuna nuova migrazione).
+Effettuare prima un backup del progetto e dei dati. Estrarre lo ZIP nella radice di C:\Applications\Ainapp\flutter_app, sostituendo solo i file inclusi. Conservare tutti gli altri file originali, asset, modelli Vosk e firma. Eseguire:
+  flutter pub get
+  flutter analyze
+  flutter test
+  flutter build apk --release
+Installare come aggiornamento con la stessa firma senza disinstallare l'app.
+Il pacchetto contiene tutti i file cumulativi del build 29 e le nuove modifiche.
+
+VERIFICHE
+Controllati strutturalmente i sorgenti Dart e l'archivio ZIP; verificato il comportamento transazionale di SQLite con lo schema effettivo. Inclusi test Flutter specifici per append, sostituzione, rollback e convalida del JSON. Non è stato possibile eseguire Flutter/Dart, i test Flutter o la compilazione APK perché l'SDK non è installato in questo ambiente. Prima di usare Restore sui dati reali, provare le due modalità su un database di test.
+
+STORICO DEGLI AGGIORNAMENTI PRECEDENTI
+Le note che seguono descrivono i build antecedenti. Per il Backup/Restore vale l'ambito JSON spiegato sopra.
+AINAPP — AGGIORNAMENTO CUMULATIVO 26.12.25.02 (build 29)
+
+CORREZIONI E MODIFICHE CONFERMATE
+
+1. Tasklist: grafica compatta come le attività. La lista non mostra i checkbox o le singole voci; basta toccare la scheda per aprire il dettaglio. Pressione prolungata: modifica, segna come eseguita, elimina. Cestino e ripristino conservati. Ricerca per titolo e voci. Immagine personalizzabile con lo stesso selettore delle attività (archivio immagini, fotocamera e galleria). Sfondo e colore del testo/icone vettoriali configurabili per ogni scheda con palette, codice colore e anteprima. Le foto e le immagini multicolori conservano i colori originali. Colori predefiniti: bianco e nero scuro; le combinazioni con contrasto insufficiente non possono essere salvate.
+
+2. Riconoscimento offline Tasklist: modalità dedicata che mantiene separati i segmenti riconosciuti da Vosk, inclusi gli intervalli tra parole di almeno 0,9 secondi. Il parser locale riconosce le azioni consecutive anche quando non vengono dettate virgole o la parola “poi”; mantiene le azioni subordinate e i nomi coordinati quando riconoscibili. Esempio: “Compilare il rapportino Inviare email e Lavorare il task 8655” deve produrre tre checkbox. Supporta anche la pronuncia del numero come “ottomilaseicentocinquantacinque” o “otto sei cinque cinque”. L'interprete è basato su regole linguistiche locali, non su un servizio AI remoto: non tutte le formulazioni possibili sono separabili senza ambiguità; ogni voce riconosciuta può essere verificata/corretta prima del salvataggio. La registrazione termina dopo 3 secondi di silenzio. Riconoscimento di attività e note invariato.
+
+3. Popup spostamento: opzione compatta approvata. Riutilizza lo stesso componente Data di scadenza e Orario delle attività (affiancati su schermi normali, adattati su schermi molto stretti o con testo molto grande), stesso selettore data e orario. Pulsanti Conferma e Annulla. Annulla non annulla il riordinamento, ma conserva data e orario originali.
+
+4. Database: schema 11, migrazione non distruttiva dalla versione 10 e da versioni precedenti; tre nuove colonne per immagine, sfondo, foreground della Tasklist. Le tasklist esistenti assumono lo stile predefinito. Importazione da vecchi backup compatibile con i nuovi campi.
+
+5. Versione visibile Android invariata 26.12.25.02. Versione Flutter: 26.12.25+29, build 29.
+
+INSTALLAZIONE
+- Eseguire backup del database e dell'intero progetto prima di sovrascrivere.
+- Estrarre nella cartella radice del progetto C:\Applications\Ainapp\flutter_app mantenendo i percorsi. Sostituire solo i file inclusi; conservare asset, modelli Vosk, firma e altri file già presenti.
+- Eseguire flutter pub get, flutter analyze, flutter test, flutter build apk --release.
+- Installare come aggiornamento con la stessa firma. Non disinstallare l'app se si desidera preservare i dati.
+
+VERIFICA
+Controlli eseguiti: import relativi Dart, delimitatori, file ZIP, nuovo schema SQLite e migrazione v10/v11 con dati conservati e valori personalizzati. Smoke check dei separatori sull'esempio del richiedente; inclusi test Flutter specifici per dettatura continua, pause, identificativi e conservazione dell'aspetto. Flutter, Dart, Kotlin e Android SDK non sono disponibili nell'ambiente: compilazione, test Flutter ed effettiva dettatura audio sul telefono NON verificati. Testare sul dispositivo Android prima di considerare la build pronta per produzione.
+
+AGGIORNAMENTI PRECEDENTI INCLUSI NEL PACCHETTO
+
+AINAPP — AGGIORNAMENTO CUMULATIVO 26.12.25.02 (build 28)
+
+NUOVO AGGIORNAMENTO — 26 dicembre 2026
+
+- Impostazioni: Categorie nel menu superiore subito dopo Impostazioni.
+- Funzionalità: pagina dedicata (opzione 2), anteprima barra, interruttori e riordino per pressione prolungata. Tutte le sezioni attive inizialmente, Dashboard sempre prima e non disattivabile. La configurazione è memorizzata in SharedPreferences.
+- Dashboard: pulsante Nuova attività nascosto durante lo scroll e durante il drag; ricompare quando finisce lo scroll. Trascinamento fra schede con riga di rilascio, scorrimento ai bordi e salvataggio ordine nel campo dashboard_order di SQLite. Fra due attività propone una data e ora intermedie, entrambe modificabili. Se i due orari sono uguali/invertiti/non separabili al minuto, mostra la proposta e avvisa che non può essere cronologicamente intermedia. Anche annullando la modifica della data, l’ordine manuale resta salvato. Una modifica interessa la singola attività trascinata (non tutta la serie ricorrente).
+- Tasklist: titolo, data/ora, voci selezionabili, ricerca, completamento, cestino e ripristino. Microfono con motore Vosk offline già presente; le voci riconosciute sono da controllare e correggere prima del salvataggio. Esempio: “titolo spesa per cena voci pane poi mozzarella e acqua”. Non utilizza API a pagamento. Tasklist memorizzate nella tabella tasklists e incluse nella copia del database; l’importazione da una versione precedente conserva le tasklist locali se quel backup non comprende la tabella.
+- Salvataggio rapido: pulsante blu con spunta bianca in alto (opzione 2) in inserimento e modifica attività. Non è stato aggiunto alcun checkbox alle attività.
+- Icone: undici soggetti richiesti; jogging, carte da gioco, surf e muratore sono stati aggiunti come nuovi WebP; gli altri sette usano i file originali del pacchetto images.rar. Il catalogo utilizza le immagini realmente presenti.
+- Database: schema 10, migrazione non distruttiva dalla versione 9 con campo dashboard_order e tabella tasklists. Non è necessario cancellare l’app o il database.
+- Versione visibile Android invariata: 26.12.25.02. Versione Flutter: 26.12.25+28 (build 28).
+
+INSTALLAZIONE
+1. Esegui un backup del database Ainapp e una copia della cartella del progetto.
+2. Estrai questo ZIP nella radice di C:\Applications\Ainapp\flutter_app, mantenendo i percorsi e sovrascrivendo soltanto i file contenuti. Non cancellare assets/images né i modelli vocali, le dipendenze o gli altri file già presenti.
+3. Da PowerShell nella cartella del progetto:
+   flutter pub get
+   flutter analyze
+   flutter test
+   flutter build apk --release
+4. Installa l’APK come aggiornamento con la stessa firma del precedente.
+
+VERIFICA
+Controllo statico percorsi import Dart, delimitatori e archivio; schema SQLite nuovo e migrazione v9→v10 provati con SQLite. Sono inclusi test Flutter specifici per configurazione e interpretazione Tasklist. Flutter/Dart/SDK Android non sono installati in questo ambiente: non è stata eseguita una compilazione o un test su dispositivo. La riconciliazione degli avvisi Android dopo modifica data va verificata sul telefono, così come drag, riconoscimento offline e UI.
+
+MODIFICHE PRECEDENTI INCLUSE NELLO ZIP CUMULATIVO
+
+Riferimento storico: aggiornamento precedente (build 27)
+================================
+
+BASE: flutter_src_20261225_0910.zip (pubspec 1.0.20+21).
+Include tutte le modifiche delle versioni 1.0.22, 1.0.23 e 1.0.24.
+Si puo installare anche sopra la 1.0.25, 1.0.24, 1.0.23 o 1.0.22.
+Questo archivio contiene SOLO i file modificati e nuovi, con i percorsi
+originali. NON è il progetto Flutter completo e NON contiene APK, asset,
+modello Vosk, chiavi di firma o credenziali.
+
+INSTALLAZIONE
+1. Chiudere Ainapp e fare un backup del progetto e dei dati.
+2. Estrarre lo ZIP nella cartella principale del progetto Flutter originale
+   (quella che contiene pubspec.yaml), mantenendo le cartelle e sostituendo
+   i file esistenti corrispondenti.
+3. Da terminale nella cartella del progetto:
+     flutter pub get
+     flutter analyze
+     flutter test test/ainapp_122_regression_test.dart test/activity_form_order_test.dart
+     flutter build apk --release
+   Se il proprio progetto usa gli script di firma e build, conservarli.
+
+VERSIONE
+- Versione visibile Android: 26.12.25.02, configurata in
+  android/app/build.gradle.kts (versionName).
+- Versione Flutter: 26.12.25+27, in pubspec.yaml, per rispettare il
+  formato di versione Flutter. Il numero interno Android è 27.
+- Per cambiare in futuro la versione Android visibile, modificare
+  versionName nel file Gradle e aggiornare il numero di build nel
+  pubspec.yaml (valore dopo +), mantenendolo crescente.
+- Nessuna modifica funzionale rispetto alla versione 1.0.25.
+
+MODIFICHE
+- Riordino dei campi (1.0.25): in creazione e modifica dell'attività
+  l'ordine fisso è Immagine (con Cambia immagine), Titolo, Data e Orario,
+  Categoria (selezionabile ma non spostabile).
+  Le cinque sezioni Notifiche/sveglie/frequenze, Importo, Note, Allegati
+  e Google Maps sono trascinabili tenendo premuta direttamente la loro
+  intestazione, senza maniglie o puntini. Un tap breve apre/chiude
+  la sezione; i controlli al suo interno mantengono le normali azioni.
+  La sezione in trascinamento si solleva, mostra un contorno blu
+  e all'inizio dello spostamento viene richiesto un feedback aptico.
+  La preferenza è comune a creazione e modifica, locale e persistente
+  dopo riavvio, salvata al rilascio, indipendentemente dal salvataggio
+  dell'attività. L'ordine eventualmente salvato nella 1.0.24 viene
+  mantenuto per le cinque sezioni, ignorando immagine e categoria.
+  I dati già inseriti rimangono nei controller e nello stato del modulo.
+  Nessuna modifica al database. Il pulsante Salva rimane in fondo.
+- Notifica anticipata: attiva inizialmente con anticipo di 1 giorno.
+  La preferenza ON/OFF e i minuti vengono memorizzati quando si salva una
+  nuova attività o una modifica esplicita, oppure dalle Impostazioni >
+  Sveglie e avvisi. Le attività preesistenti non vengono riscritte.
+- Cestino: durante il trascinamento, box rosso e icona piena bianca.
+  Nessun pulsante Modifica aggiuntivo; il tap sulla scheda resta invariato.
+  Toast con Ripristina per 3 secondi; dopo il ripristino, nuova conferma
+  per 3 secondi e ritorno immediato in dashboard, tra le attività da eseguire.
+- Note: microfono in creazione e modifica. Prompt "Registra il messaggio",
+  riconoscimento Vosk offline, conclusione dopo 3 secondi di silenzio
+  dopo l'inizio del parlato (limite 45 secondi); il testo è scritto nelle
+  note, aggiungendolo a eventuali note esistenti. Il motore e la voce
+  italiana offline già utilizzati dal progetto devono essere presenti.
+- Allegati: per default dopo le Note, prima di Google Maps; ordine modificabile.
+- Google Maps: coordinate decimali o link HTTPS Google Maps, Incolla
+  dagli appunti, apertura dalla scheda e icona blu semplice a destra
+  nella dashboard. L'app Google Maps è preferita su Android; se assente
+  o non disponibile, viene tentata l'apertura del link esterno.
+  Il nuovo campo è salvato nelle attività ricorrenti, nelle copie e nei
+  backup. L'apertura della posizione può richiedere connessione/dati mappa.
+- SQLite: schema da versione 8 a 9, nuova colonna nullable maps_location;
+  migrazione automatica non distruttiva.
+- Sveglia: popup interna e schermata nativa Android a schermo intero
+  con la grafica opzione 3 approvata e icone ingrandite. Il nome
+  dell'attività è subito sotto Ainapp, con categoria, orario, data e
+  pulsante Interrompi sveglia. Le sveglie contemporanee sono scrollabili.
+- Nuova preferenza in Impostazioni > Sveglie e avvisi:
+  "Mostra dettagli a schermo bloccato" (ON iniziale). Con OFF, la
+  schermata nativa nasconde titolo e dettagli finché il telefono è
+  bloccato; lo sblocco rimane gestito da Android. La notifica di ripiego
+  non mostra il titolo quando la preferenza è OFF.
+- Il pulsante di arresto nativo chiude gli avvisi mostrati e ferma
+  l'audio quando non restano sveglie pendenti. La popup Flutter si
+  aggiorna o si chiude se l'avviso è già stato interrotto sul blocco.
+- Per l'apertura automatica a telefono bloccato sono necessari i permessi
+  Android per notifiche, allarmi esatti e avvisi a schermo intero.
+  Se Android non autorizza il full-screen intent, può mostrare una
+  notifica di sistema; toccandola si apre la schermata Ainapp.
+  Quando si usa un'altra app con telefono sbloccato, Android può
+  preferire una notifica heads-up. Questi limiti non vengono aggirati.
+
+VERIFICHE
+- Verificata con SQLite la creazione dello schema 9 e la migrazione 8→9,
+  conservando i dati esistenti; verificato il ripristino con stato attivo
+  e non eseguito e la conservazione di note e coordinate.
+- Inclusi test Flutter specifici per preferenze, posizione, serializzazione,
+  cestino, popup sveglia, parametri dettatura e preferenza privacy.
+- Aggiunti test per riordino, persistenza, recupero preferenze e
+  riapertura del modulo; non eseguiti in assenza del Flutter SDK.
+- Verificata la struttura dei nuovi sorgenti e la validità XML del drawable;
+  non è stata eseguita una compilazione o verifica su dispositivo.
+- Flutter SDK e toolchain Android non disponibili nell'ambiente di lavoro:
+  compilazione APK e test Flutter non eseguiti. Verificare sul PC e sul
+  dispositivo Android, anche con schermo bloccato e modalità offline.
+
+PROVA CONSIGLIATA SU ANDROID
+1. Impostare una sveglia a pochi minuti, portare l'app in background,
+   bloccare il telefono e attendere.
+2. Con privacy ON, verificare che la scheda Ainapp mostri subito titolo,
+   categoria e scadenza, con icone grandi; premere Interrompi sveglia.
+3. Sbloccare il telefono: la stessa sveglia non deve essere riproposta.
+4. Disattivare Mostra dettagli a schermo bloccato e ripetere:
+   la scheda deve mostrare solo l'avviso generico finché non si sblocca.
+5. Provare due sveglie simultanee e la notifica di ripiego con permesso
+   schermo intero disabilitato. Verificare che gli avvisi ordinari restino
+   invariati.
+
+
+PROVA RIORDINO CAMPI
+1. Creare un'attività, digitare alcune note, tenere premuta l'intestazione
+   Note e spostarla sopra Importo, senza perdere il testo digitato.
+   Verificare che il tap breve continui ad aprire/chiudere la sezione.
+2. Uscire senza salvare, riaprire Nuova attività: lo stesso ordine rimane.
+3. Aprire Modifica attività, spostare Google Maps sopra Note; riaprire
+   Nuova attività e verificare la nuova posizione.
+4. Chiudere e riavviare Ainapp, verificare l'ordine scelto.
+5. Verificare che immagine, titolo, data, orario, categoria e Salva non si spostino,
+   che tutte le sezioni restino modificabili e che un titolo vuoto non
+   consenta il salvataggio anche scorrendo il modulo verso il basso.
+6. Verificare che Cambia immagine e la scelta della categoria funzionino.

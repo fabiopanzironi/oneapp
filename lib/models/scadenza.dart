@@ -20,6 +20,7 @@ class Scadenza {
   final String? note;
   final String? mapsLocation;
   final DateTime? deletedAt;
+  final int? dashboardOrder;
 
   bool get nelCestino => deletedAt != null;
 
@@ -45,6 +46,7 @@ class Scadenza {
     this.note,
     this.mapsLocation,
     this.deletedAt,
+    this.dashboardOrder,
   });
 
   double get importoCalcolo => importo ?? 0.0;
@@ -124,6 +126,7 @@ class Scadenza {
     bool clearMapsLocation = false,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
+    int? dashboardOrder,
   }) {
     final nextEseguita =
         eseguita ?? (stato != null ? stato == 'completata' : null);
@@ -154,6 +157,7 @@ class Scadenza {
       note: clearNote ? null : (note ?? this.note),
       mapsLocation: clearMapsLocation ? null : (mapsLocation ?? this.mapsLocation),
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
+      dashboardOrder: clearId ? null : (dashboardOrder ?? this.dashboardOrder),
     );
   }
 
@@ -180,6 +184,7 @@ class Scadenza {
       'note': note,
       'maps_location': mapsLocation,
       'deleted_at': deletedAt?.toIso8601String(),
+      'dashboard_order': dashboardOrder,
     };
   }
 
@@ -200,6 +205,7 @@ class Scadenza {
     final rawNote = map['note'];
 
     return Scadenza(
+      dashboardOrder: (map['dashboard_order'] as num?)?.toInt(),
       id: map['id'] as int?,
       titolo: (map['titolo'] ?? '') as String,
       categoria: (map['categoria'] ?? 'Altro') as String,

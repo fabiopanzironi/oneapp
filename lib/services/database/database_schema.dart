@@ -39,10 +39,12 @@ class _DatabaseSchema {
             allegato_path TEXT,
             note TEXT,
             maps_location TEXT,
-            deleted_at TEXT
+            deleted_at TEXT,
+            dashboard_order INTEGER
           )
         ''');
 
+        await _createTasklists(db);
         await db.execute('''
           CREATE TABLE cards (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -149,10 +151,25 @@ class _DatabaseSchema {
         if (oldVersion < 9) {
           await _addColumnIfMissing(db, 'scadenze', 'maps_location', 'TEXT');
         }
+        if (oldVersion < 10) {
+          await _createTasklists(db);
+          await _addColumnIfMissing(db, 'scadenze', 'dashboard_order', 'INTEGER');
+        }
+        if (oldVersion < 11) {
+          await _addColumnIfMissing(db, 'tasklists', 'image_path', 'TEXT');
+          await _addColumnIfMissing(db, 'tasklists', 'background_color', 'INTEGER NOT NULL DEFAULT 4294967295');
+          await _addColumnIfMissing(db, 'tasklists', 'foreground_color', 'INTEGER NOT NULL DEFAULT 4280361249');
+        }
+        if (oldVersion < 12) {
+          await _addColumnIfMissing(db, 'tasklists', 'manual_order', 'INTEGER');
+        }
       },
     );
   }
 
+  Future<void> _createTasklists(Database db) async {
+    await db.execute("CREATE TABLE IF NOT EXISTS tasklists (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, created_at TEXT NOT NULL, items TEXT NOT NULL DEFAULT '[]', completed INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, image_path TEXT, background_color INTEGER NOT NULL DEFAULT 4294967295, foreground_color INTEGER NOT NULL DEFAULT 4280361249, manual_order INTEGER)");
+  }
   Future<void> _addColumnIfMissing(
     Database db,
     String table,
