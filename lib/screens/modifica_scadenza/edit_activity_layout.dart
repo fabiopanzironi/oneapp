@@ -27,7 +27,6 @@ mixin _EditActivityLayout on _EditActivityStateBase {
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
         actions: [
-          IconButton.filled(tooltip: 'Salva e chiudi', onPressed: _savingActivity || _voiceBusy ? null : _salva, icon: const Icon(Icons.check), style: IconButton.styleFrom(backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)))),
           if (widget.scadenza.id != null)
             PopupMenuButton<String>(
               icon: const Icon(Icons.more_vert),
@@ -83,7 +82,7 @@ mixin _EditActivityLayout on _EditActivityStateBase {
             ),
         ],
       ),
-      body: Form(
+      body: CompactConfirmation(onConfirm: _savingActivity || _voiceBusy ? null : _salva, child: Form(
         key: _formKey,
         child: ActivityReorderableForm(
           enabled: !_savingActivity && !_voiceBusy,
@@ -120,6 +119,7 @@ mixin _EditActivityLayout on _EditActivityStateBase {
                   });
                 },
               ),
+              ActivityReference(controller: _referenceCtrl),
             ],
           ),
           fields: {
@@ -151,7 +151,20 @@ mixin _EditActivityLayout on _EditActivityStateBase {
                   ),
               ],
             ),
-            ActivityFormField.amount: extraFields[0],
+            ActivityFormField.amount: Column(crossAxisAlignment:CrossAxisAlignment.stretch, children:[
+              extraFields[0],
+              ValueListenableBuilder<TextEditingValue>(valueListenable:_importoCtrl,builder:(context,value,_) {
+                final amount = parseAttivitaImporto(value.text);
+                if (amount == null || !amount.isFinite || amount < 0) return const SizedBox.shrink();
+                return Padding(padding:const EdgeInsets.only(bottom:10),child:OutlinedButton.icon(
+                  onPressed:_savingActivity || _voiceBusy ? null : _registerPayment,
+                  icon:const Icon(Icons.receipt_long_outlined),
+                  label:Text(_paidDate == null ? 'Registra pagamento' : 'Pagamento: € ${_paidAmount?.toStringAsFixed(2) ?? ""} · ${DateFormat("dd/MM/yyyy").format(_paidDate!)}'),
+                ));
+              }),
+              if (_paidDate != null) TextButton(onPressed: _savingActivity || _voiceBusy ? null : () => setState(() {_paidAmount=null;_paidDate=null;}),
+                child:const Text('Rimuovi registrazione pagamento')),
+            ]),
             ActivityFormField.notes: extraFields[1],
             ActivityFormField.attachments: AttivitaAttachmentsSection(
               paths: _allegatiPaths,
@@ -169,39 +182,9 @@ mixin _EditActivityLayout on _EditActivityStateBase {
               onToggle: () => setState(() => _mapsOpen = !_mapsOpen),
             ),
           },
-          footer: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 12),
-              SafeArea(
-                top: false,
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1565C0),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                    onPressed: _savingActivity || _voiceBusy ? null : _salva,
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text(
-                      'Salva e chiudi',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          footer: const SizedBox.shrink(),
         ),
-      ),
+      )),
     );
   }
 }

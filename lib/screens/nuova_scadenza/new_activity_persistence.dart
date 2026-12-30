@@ -19,6 +19,11 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
   @override
   Future<void> _salva() async {
     if (_savingActivity || !_advanceLoaded) return;
+    if (_importoCtrl.text.trim().isNotEmpty && parseAttivitaImporto(_importoCtrl.text)==null) {
+      setState(()=>_importoAperto=true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci un importo valido.')));
+      return;
+    }
     final mapsError = ActivityMaps.validate(_mapsCtrl.text);
     if (mapsError != null) {
       setState(() => _mapsOpen = true);
@@ -97,6 +102,7 @@ mixin _NewActivityPersistence on _NewActivityStateBase {
           titolo: _titoloCtrl.text.trim(),
           categoria: categoriaFinale,
           importo: importo,
+          riferimento: _referenceCtrl.text.trim().isEmpty ? null : _referenceCtrl.text.trim(),
           isEntrata: _isEntrata,
           periodicita: _periodicita,
           dataScadenza: dt,

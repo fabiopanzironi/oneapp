@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../app/app_colors.dart';
+import '../common/oneapp_top_header.dart';
 import '../../services/registration/registration_service.dart';
 
 Future<bool> showAccountSettingsDialog(BuildContext context) async {
@@ -10,8 +11,14 @@ Future<bool> showAccountSettingsDialog(BuildContext context) async {
   return res == true;
 }
 
+Future<bool> showAccountSettingsPage(BuildContext context) async =>
+    await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => const _AccountSettingsDialog(asPage: true),
+    )) == true;
+
 class _AccountSettingsDialog extends StatefulWidget {
-  const _AccountSettingsDialog();
+  final bool asPage;
+  const _AccountSettingsDialog({this.asPage = false});
 
   @override
   State<_AccountSettingsDialog> createState() => _AccountSettingsDialogState();
@@ -147,17 +154,14 @@ class _AccountSettingsDialogState extends State<_AccountSettingsDialog> {
   Widget build(BuildContext context) {
     final reg = RegistrationService.instance;
 
-    return AlertDialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: const Row(
+    const title = Row(
         children: [
           Icon(Icons.manage_accounts, color: kAppPrimary),
           SizedBox(width: 8),
           Text('Account Ainapp', style: TextStyle(fontWeight: FontWeight.bold)),
         ],
-      ),
-      content: _loading
+      );
+    final content = _loading
           ? const SizedBox(
               height: 90,
               child: Center(child: CircularProgressIndicator(color: kAppPrimary)),
@@ -222,8 +226,8 @@ class _AccountSettingsDialogState extends State<_AccountSettingsDialog> {
                   ],
                 ],
               ),
-            ),
-      actions: [
+            );
+    final actions = <Widget>[
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
           child: const Text('Chiudi'),
@@ -237,7 +241,23 @@ class _AccountSettingsDialogState extends State<_AccountSettingsDialog> {
           onPressed: _busy ? null : (_otpSent ? _verifyOtp : _sendOrResendOtp),
           child: Text(_otpSent ? 'Verifica OTP' : 'Salva / Invia OTP'),
         ),
-      ],
+      ];
+    if (widget.asPage) {
+      return Scaffold(
+        appBar: const OneAppTopHeader(titleText: 'Account', showSettings: false),
+        body: SafeArea(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: content),
+            ...actions.skip(1),
+          ]),
+        )),
+      );
+    }
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      title: title, content: content, actions: actions,
     );
   }
 }

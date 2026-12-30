@@ -13,6 +13,7 @@ class _DatabaseImport {
     try {
       final differences = <String>[];
       const expectedTables = ['scadenze', 'cards', 'categorie', 'tasklists'];
+      // Misurazioni è opzionale nei database precedenti alla versione 16.
 
       for (final table in expectedTables) {
         final localCols = await _owner._getTableColumns(localDb, table);
@@ -92,6 +93,9 @@ class _DatabaseImport {
       final extCardCols = await _owner._getTableColumns(extDb, 'cards');
       final extCatCols = await _owner._getTableColumns(extDb, 'categorie');
       final extTaskCols = await _owner._getTableColumns(extDb, 'tasklists');
+      final extMeasurementCols = await _owner._getTableColumns(extDb, 'measurements');
+      final extMeasurements = extMeasurementCols.isEmpty ? <Measurement>[] :
+          (await extDb.query('measurements')).map(Measurement.fromMap).toList();
       final extTasks = extTaskCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query(
         'tasklists',
         orderBy: extTaskCols.containsKey('manual_order')
@@ -112,6 +116,11 @@ class _DatabaseImport {
           if (extCardCols.isNotEmpty) await txn.delete('cards');
           if (extCatCols.isNotEmpty) await txn.delete('categorie');
           if (extTaskCols.isNotEmpty) await txn.delete('tasklists');
+          if (extMeasurementCols.isNotEmpty) await txn.delete('measurements');
+        }
+
+        for (final item in extMeasurements) {
+          await txn.insert('measurements', item.toMap()..remove('id'));
         }
 
         // When appending a full database, preserve both groups' relative
@@ -137,7 +146,7 @@ class _DatabaseImport {
           if (nome.isEmpty) continue;
           await txn.insert(
             'categorie',
-            {'nome': nome},
+            {'nome': nome, if (row.containsKey('descrizione')) 'descrizione': row['descrizione']},
             conflictAlgorithm: ConflictAlgorithm.ignore,
           );
           importedCategorie++;
@@ -216,6 +225,7 @@ class _DatabaseImport {
             'nome': nome,
             'codice': codice,
             'imagePath': imagePath,
+            'attachmentPaths': row['attachmentPaths'] is String ? row['attachmentPaths'] : null,
             'sortOrder': sortOrder,
           });
           importedCards++;

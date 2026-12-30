@@ -13,6 +13,79 @@ final class Alerts {
     static final int RING_ID = 102; // separate notification tag/ID space
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("ainapp_native_alerts", 0); }
     static final String LOCKSCREEN_DETAILS = "lockscreen_details";
+    static int durationSeconds(Context c) { return Math.max(3, Math.min(30, prefs(c).getInt("duration_seconds", 3))); }
+    static void setDurationSeconds(Context c, int value) {
+        if (!prefs(c).edit().putInt("duration_seconds", Math.max(3, Math.min(30, value))).commit())
+            throw new IllegalStateException("Cannot save alarm duration");
+    }
+    static synchronized JSONArray readHistory(Context c) {
+        final JSONArray rows=history(c);
+        if (!prefs(c).getBoolean("history_migrated",false) && Build.VERSION.SDK_INT>=23) {
+            try {
+                NotificationManager nm=c.getSystemService(NotificationManager.class);
+                for(android.service.notification.StatusBarNotification active:nm.getActiveNotifications()){
+                    if(!"ainapp".equals(active.getTag()))continue;
+                    boolean exists=false;
+                    for(int i=0;i<rows.length();i++)if(rows.getJSONObject(i).optInt("id")==active.getId())exists=true;
+                    if(exists)continue;
+                    JSONObject event=new JSONObject();
+                    event.put("key",java.util.UUID.randomUUID().toString());
+                    event.put("id",active.getId());
+                    event.put("title",active.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE,"Ainapp").toString());
+                    event.put("body",active.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT,"").toString());
+                    event.put("at",active.getPostTime());
+                    event.put("alarm",false);
+                    event.put("seen",false);
+                    rows.put(event);
+                }
+                prefs(c).edit().putString("notification_history",rows.toString()).putBoolean("history_migrated",true).commit();
+            } catch(Exception e){Log.e("AinappAlerts","Cannot migrate existing notifications",e);}
+        }
+        return rows;
+    }
+    static synchronized JSONArray history(Context c) {
+        try { return new JSONArray(prefs(c).getString("notification_history", "[]")); }
+        catch (JSONException e) { return new JSONArray(); }
+    }
+    static synchronized void recordNotification(Context c, JSONObject job, boolean alarm, String body) {
+        try {
+            JSONArray old=history(c), next=new JSONArray();
+            JSONObject event=new JSONObject();
+            event.put("key", java.util.UUID.randomUUID().toString());
+            event.put("id", job.optInt("id"));
+            event.put("activityId",job.optInt("activityId"));
+            event.put("title",job.optString("title"));
+            event.put("body",body);
+            event.put("at",System.currentTimeMillis());
+            event.put("alarm",alarm);
+            event.put("seen",false);
+            next.put(event);
+            for(int i=0;i<Math.min(old.length(),199);i++)next.put(old.optJSONObject(i));
+            prefs(c).edit().putString("notification_history",next.toString()).commit();
+        } catch (JSONException e) { Log.e("AinappAlerts","Cannot record notification",e); }
+    }
+    static synchronized void markSeen(Context c, JSONArray keys) throws JSONException {
+        Set<String> selected=new HashSet<>();
+        for(int i=0;i<keys.length();i++)selected.add(keys.optString(i));
+        JSONArray data=history(c);
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        // Only acknowledge the exact snapshot shown to the user.
+        for(int i=0;i<data.length();i++){
+            JSONObject row=data.getJSONObject(i);
+            if(selected.contains(row.optString("key"))){
+                row.put("seen",true);
+                if(!row.optBoolean("alarm")){
+                    boolean newerUnread=false;
+                    for(int j=0;j<i;j++){
+                        JSONObject newer=data.getJSONObject(j);
+                        if(newer.optInt("id")==row.optInt("id")&&!newer.optBoolean("seen")&&!selected.contains(newer.optString("key")))newerUnread=true;
+                    }
+                    if(!newerUnread)nm.cancel("ainapp",row.optInt("id"));
+                }
+            }
+        }
+        prefs(c).edit().putString("notification_history",data.toString()).commit();
+    }
     static boolean showDetailsOnLockscreen(Context c) {
         return prefs(c).getBoolean(LOCKSCREEN_DETAILS, true);
     }
@@ -161,6 +234,7 @@ final class Alerts {
         channels(c);
         JSONObject pending=object(c,"pending"); pending.put(String.valueOf(id),j);
         save(c,"pending",pending);
+        recordNotification(c,j,true,j.optString("body"));
         Intent i=new Intent(c,RingingService.class);
         try { if (Build.VERSION.SDK_INT>=26) c.startForegroundService(i); else c.startService(i); }
         catch (RuntimeException e) {

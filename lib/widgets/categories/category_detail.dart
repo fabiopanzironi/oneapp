@@ -9,10 +9,12 @@ mixin _CategoryDetail on _CategoryDialogsBase {
     VoidCallback? onChanged,
   }) async {
     final existingIcon = await service.getCategoryIcon(categoryName);
+    final description = await service.getDescription(categoryName);
     if (!context.mounted) return;
 
     final nameCtrl = TextEditingController(text: categoryName);
     String? selectedIcon = existingIcon;
+    final descCtrl = TextEditingController(text: description);
 
     await showDialog<void>(
       context: context,
@@ -31,6 +33,8 @@ mixin _CategoryDetail on _CategoryDialogsBase {
                     textCapitalization: TextCapitalization.sentences,
                     decoration: const InputDecoration(labelText: 'Nome categoria', border: OutlineInputBorder()),
                   ),
+                  const SizedBox(height: 12),
+                  TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Descrizione (facoltativa)', border: OutlineInputBorder())),
                   const SizedBox(height: 12),
                   Text(
                     associatedCount == 0 ? 'Attività associate: nessuna' : 'Attività associate: $associatedCount',
@@ -168,6 +172,7 @@ mixin _CategoryDetail on _CategoryDialogsBase {
                     return;
                   }
 
+                  await service.setDescription(newName, descCtrl.text);
                   if (onChanged != null) onChanged();
                   if (ctx.mounted) Navigator.of(ctx).pop();
                 },
@@ -178,5 +183,7 @@ mixin _CategoryDetail on _CategoryDialogsBase {
         },
       ),
     );
+    nameCtrl.dispose();
+    descCtrl.dispose();
   }
 }

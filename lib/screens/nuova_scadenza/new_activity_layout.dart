@@ -29,8 +29,8 @@ mixin _NewActivityLayout on _NewActivityStateBase {
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: OneAppTopHeader(actions: [Padding(padding: const EdgeInsets.only(right: 12), child: IconButton.filled(tooltip: 'Salva e chiudi', onPressed: !_advanceLoaded || _savingActivity || _voiceBusy ? null : _salva, icon: const Icon(Icons.check), style: IconButton.styleFrom(backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)))))]),
-      body: !_advanceLoaded ? const Center(child: CircularProgressIndicator()) : Form(
+      appBar: const OneAppTopHeader(),
+      body: !_advanceLoaded ? const Center(child: CircularProgressIndicator()) : CompactConfirmation(onConfirm: _savingActivity || _voiceBusy ? null : _salva, child: Form(
         key: _formKey,
         child: ActivityReorderableForm(
           enabled: !_savingActivity && !_voiceBusy,
@@ -78,6 +78,7 @@ mixin _NewActivityLayout on _NewActivityStateBase {
                   });
                 },
               ),
+              ActivityReference(controller: _referenceCtrl),
             ],
           ),
           fields: {
@@ -148,35 +149,9 @@ mixin _NewActivityLayout on _NewActivityStateBase {
               onToggle: () => setState(() => _mapsOpen = !_mapsOpen),
             ),
           },
-          footer: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 10),
-              SafeArea(
-                top: false,
-                child: SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1565C0),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                    onPressed: _savingActivity || _voiceBusy ? null : _salva,
-                    icon: const Icon(Icons.check),
-                    label: const Text(
-                      'Salva scadenza',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          footer: const SizedBox.shrink(),
         ),
-      ),
+      )),
     );
   }
 }

@@ -5,9 +5,11 @@ import 'package:intl/intl.dart';
 import '../../app/app_colors.dart';
 import '../../models/tasklist.dart';
 import '../../services/database/tasklist_repository.dart';
+import '../../services/settings/navigation_settings.dart';
 import '../../widgets/attivita/tasklist_voice_dialog.dart';
 import '../../widgets/attivita/attivita_image_picker.dart';
 import '../../widgets/common/oneapp_top_header.dart';
+import '../../widgets/common/compact_confirmation.dart';
 import 'tasklist_appearance.dart';
 
 class TasklistScreen extends StatefulWidget {
@@ -100,7 +102,7 @@ class _TasklistScreenState extends State<TasklistScreen> {
           child:child,
         ),
         header:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        const Text('Tasklist',style:TextStyle(fontWeight:FontWeight.w700,fontSize:24,color:kAppPrimary)),const SizedBox(height:12),
+        Text(NavigationSettings.instance.config.value.labelFor(AppSection.tasklist),style:const TextStyle(fontWeight:FontWeight.w700,fontSize:24,color:kAppPrimary)),const SizedBox(height:12),
         if(_searchOpen)...[TextField(controller:_searchCtrl,autofocus:true,onChanged:(_)=>setState((){}),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Cerca tasklist o voce',border:OutlineInputBorder())),const SizedBox(height:12)],
         Container(padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:kAppAccentSoft,borderRadius:BorderRadius.circular(14)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Da eseguire',style:TextStyle(color:kAppPrimary,fontSize:13,fontWeight:FontWeight.w600)),const SizedBox(height:6),Row(children:[Expanded(child:Text('$active',style:const TextStyle(color:kAppPrimary,fontSize:24,fontWeight:FontWeight.bold))),Text('Eseguite: $completed',style:const TextStyle(color:kAppPrimary,fontSize:12))])])),const SizedBox(height:12),
         Row(children:[_filterChip(0,'Tutte'),_filterChip(1,'Da fare'),_filterChip(2,'Eseguite'),_filterChip(3,'Cestino')]),const SizedBox(height:14),
@@ -163,16 +165,16 @@ class _TasklistEditorState extends State<_TasklistEditor> {
     catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Riconoscimento offline non riuscito.')));}
     finally{if(mounted)setState(()=>_voiceBusy=false);}
   }
-  Future<void> _save() async {if(_busy)return;_add();if(!_form.currentState!.validate())return;if(_items.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci almeno una voce.')));return;}setState(()=>_saving=true);try{await TasklistRepository.instance.save(_draft.copyWith(title:_title.text.trim(),items:[..._items],completed:_items.every((i)=>i.done)));if(mounted)Navigator.pop(context,true);}catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Salvataggio non riuscito. Riprova.')));}finally{if(mounted)setState(()=>_saving=false);}}
+  Future<void> _save() async {if(_busy)return;_add();if(!_form.currentState!.validate())return;setState(()=>_saving=true);try{await TasklistRepository.instance.save(_draft.copyWith(title:_title.text.trim(),items:[..._items],completed:_items.isEmpty ? _draft.completed : _items.every((i)=>i.done)));if(mounted)Navigator.pop(context,true);}catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Salvataggio non riuscito. Riprova.')));}finally{if(mounted)setState(()=>_saving=false);}}
   void _reorderItems(int oldIndex,int newIndex) {
     if (_busy) return;
     if (newIndex>oldIndex) newIndex--;
     if (newIndex==oldIndex) return;
     setState(()=>_items.insert(newIndex,_items.removeAt(oldIndex)));
   }
-  Future<void> _editItem(int i)async{if(_busy)return;var proposed=_items[i].text;final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Modifica voce'),content:TextFormField(initialValue:proposed,autofocus:true,onChanged:(v)=>proposed=v),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Annulla')),FilledButton(onPressed:()=>Navigator.pop(ctx,proposed.trim()),child:const Text('Conferma'))]));if(mounted&&value!=null&&value.isNotEmpty)setState(()=>_items[i]=TaskItem(value,done:_items[i].done));}
-  @override Widget build(BuildContext context){final canVoice=!kIsWeb&&defaultTargetPlatform==TargetPlatform.android;return Scaffold(backgroundColor:Colors.white,appBar:OneAppTopHeader(actions:[Padding(padding:const EdgeInsets.only(right:12),child:IconButton.filled(tooltip:'Salva e chiudi',onPressed:_busy?null:_save,style:IconButton.styleFrom(backgroundColor:const Color(0xFF1565C0),foregroundColor:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))),icon:const Icon(Icons.check)))]),body:Form(key:_form,child:ReorderableListView.builder(
-    padding:const EdgeInsets.all(16),
+  Future<void> _editItem(int i)async{if(_busy)return;var proposed=_items[i].text;final value=await showDialog<String>(context:context,builder:(ctx)=>AlertDialog(title:const Text('Modifica voce'),content:TextFormField(initialValue:proposed,autofocus:true,decoration:const InputDecoration(labelText:'Descrizione',border:OutlineInputBorder()),onChanged:(v)=>proposed=v),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Annulla')),FilledButton(onPressed:()=>Navigator.pop(ctx,proposed.trim()),child:const Text('Conferma'))]));if(mounted&&value!=null&&value.isNotEmpty)setState(()=>_items[i]=TaskItem(value,done:_items[i].done));}
+  @override Widget build(BuildContext context){final canVoice=!kIsWeb&&defaultTargetPlatform==TargetPlatform.android;return Scaffold(backgroundColor:Colors.white,appBar:const OneAppTopHeader(),body:CompactConfirmation(onConfirm:_busy?null:_save,child:Form(key:_form,child:ReorderableListView.builder(
+    padding:EdgeInsets.fromLTRB(16,16,16,16),
     buildDefaultDragHandles:false,
     itemCount:_items.length,
     onReorder:_reorderItems,
@@ -182,7 +184,7 @@ class _TasklistEditorState extends State<_TasklistEditor> {
     if(canVoice)const Align(alignment:Alignment.centerRight,child:Padding(padding:EdgeInsets.only(top:4),child:Text('Inserisci con la voce',style:TextStyle(fontSize:12,color:Color(0xFF60758D))))),
     const SizedBox(height:14),Text('Inserita il ${DateFormat('dd/MM/yyyy · HH:mm').format(_draft.createdAt)}',style:const TextStyle(fontSize:13,color:Colors.black54)),const SizedBox(height:12),
     Card(color:Colors.white,elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12),side:BorderSide(color:Colors.grey.shade300)),child:ListTile(onTap:_busy?null:_appearance,leading:Row(mainAxisSize:MainAxisSize.min,children:[Container(width:24,height:24,decoration:BoxDecoration(color:Color(_draft.backgroundColor),border:Border.all(color:Colors.grey.shade300),borderRadius:BorderRadius.circular(6))),const SizedBox(width:6),Container(width:24,height:24,decoration:BoxDecoration(color:Color(_draft.foregroundColor),borderRadius:BorderRadius.circular(6)))]),title:const Text('Personalizza colori',style:TextStyle(fontWeight:FontWeight.w600)),trailing:const Icon(Icons.chevron_right,color:kAppPrimary))),
-    const SizedBox(height:20),const Text('Voci della tasklist',style:TextStyle(fontSize:15,fontWeight:FontWeight.w700)),const SizedBox(height:8),if(_voiceReview)const Padding(padding:EdgeInsets.only(bottom:8),child:Text('Controlla le voci riconosciute prima di salvare.',style:TextStyle(color:kAppPrimary))), ]),
+    const SizedBox(height:20),const Text('Voci della tasklist',style:TextStyle(fontSize:15,fontWeight:FontWeight.w700)),const SizedBox(height:8),if(_items.isEmpty)Container(padding:const EdgeInsets.all(18),alignment:Alignment.center,decoration:BoxDecoration(border:Border.all(color:Colors.grey.shade300),borderRadius:BorderRadius.circular(10)),child:const Text('Nessuna voce',style:TextStyle(color:Colors.black54))),if(_voiceReview)const Padding(padding:EdgeInsets.only(bottom:8),child:Text('Controlla le voci riconosciute prima di confermare.',style:TextStyle(color:kAppPrimary))), ]),
       itemBuilder:(context,i){
         final item=_items[i];
         return ReorderableDelayedDragStartListener(
@@ -193,6 +195,6 @@ class _TasklistEditorState extends State<_TasklistEditor> {
           ),
         );
       },
-    footer:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const SizedBox(height:12),TextField(controller:_new,enabled:!_busy,onSubmitted:(_)=>_add(),decoration:InputDecoration(labelText:'Aggiungi voce',border:OutlineInputBorder(borderRadius:BorderRadius.circular(10)),suffixIcon:IconButton(tooltip:'Aggiungi voce',icon:const Icon(Icons.add),onPressed:_busy?null:_add))),const SizedBox(height:24),SizedBox(height:48,child:FilledButton(onPressed:_busy?null:_save,child:const Text('Salva e chiudi'))),
-  ]),)));}
+    footer:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[const SizedBox(height:12),TextField(controller:_new,enabled:!_busy,onSubmitted:(_)=>_add(),decoration:InputDecoration(labelText:'Aggiungi voce',border:OutlineInputBorder(borderRadius:BorderRadius.circular(10)),suffixIcon:IconButton(tooltip:'Aggiungi voce',icon:const Icon(Icons.add),onPressed:_busy?null:_add))),const SizedBox(height:12),
+  ]),))));}
 }

@@ -1,0 +1,38 @@
+AINAPP — BUILD 34 (26.12.29.02)
+pubspec.yaml: version: 26.12.29+26122902
+VersionCode Android: 26122902, superiore a 26122901 e 26122601.
+
+Pacchetto incrementale per il progetto già aggiornato con la build 33.
+Prima dell'installazione, salvare un backup dei dati di Ainapp e dei
+sorgenti. Estrarre nella cartella C:\Applications\Ainapp\flutter_app
+sovrascrivendo soltanto i file corrispondenti.
+
+Modifiche:
+- Splash: rimane quello piccolo nativo. Rimosso integralmente il secondo
+  splash Flutter e il ritardo artificiale di 1,3 secondi. Se l'app è
+  già aperta in background, il ritorno in primo piano non mostra uno
+  splash aggiuntivo, nemmeno il giorno seguente.
+- Card: pulsante Ruota nel ritaglio successivo alla foto o alla galleria,
+  valido anche per una card già salvata. Ogni tocco ruota di 90 gradi
+  in senso orario e ripristina zoom e posizione. Salva mantiene la
+  rotazione e il ritaglio visualizzati.
+- Dashboard: rimosso il riquadro giallo di verifica notifiche Android,
+  senza rimuovere sveglie, notifiche o le relative impostazioni.
+  Il controllo iniziale dei permessi quando necessario rimane attivo.
+- Nessuna modifica al database, né ai dati delle attività.
+- Versione progressiva: non usare un codice inferiore a quello
+  installato sul dispositivo. Verificare anche la firma APK.
+
+Compilazione (PowerShell):
+  cd C:\Applications\Ainapp\flutter_app
+  flutter pub get
+  flutter build apk --release
+  adb install -r build\app\outputs\flutter-apk\app-release.apk
+
+L'installazione con adb install -r non disinstalla automaticamente
+l'app in caso di errore. Non disinstallare l'app se appare un errore:
+verificare versione e firma prima di procedere.
+
+Controlli statici sui file modificati e integrità ZIP effettuati.
+Flutter/SDK Android non disponibili nell'ambiente: compilazione e
+test sul dispositivo da effettuare localmente.

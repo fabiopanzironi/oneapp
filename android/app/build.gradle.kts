@@ -37,7 +37,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         // Versione pubblica Ainapp a quattro componenti.
-        versionName = "26.12.25.02"
+        versionName = "26.12.30.03"
     }
 
     signingConfigs {
@@ -46,6 +46,14 @@ android {
             keyPassword = signingProperty("keyPassword")
             storeFile = file(signingProperty("storeFile"))
             storePassword = signingProperty("storePassword")
+        }
+    }
+
+    // APK compatti: le librerie native vengono compresse nell'APK
+    // ed estratte da Android durante l'installazione.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 

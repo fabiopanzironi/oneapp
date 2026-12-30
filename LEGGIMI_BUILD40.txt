@@ -1,0 +1,80 @@
+AINAPP — BUILD 40 — 26.12.29.08
+VersionCode 26122908 (maggiore di 26122907).
+Aggiornamento cumulativo con tutti i file nuovi o modificati delle
+build 33-40, nella loro revisione piu recente. Non e un progetto
+Flutter autonomo o un APK: estrarre nel progetto gia esistente.
+
+NOVITA BUILD 40
+- Al primo avvio, senza una configurazione salvata, la barra mostra
+  soltanto Dashboard e Calendario. Tasklist, Card e Documenti sono
+  disattivate per default, ma disponibili nelle Impostazioni >
+  Funzionalita. Le scelte esplicitamente salvate restano invariate.
+  Nascondere una sezione non elimina alcun dato.
+- Nessuna modifica allo schema DB.
+
+MODIFICHE BUILD 39 INCLUSE
+- Dashboard: icona imbuto accanto alla ricerca. Pannello nascosto
+  all'apertura, visibile solo su richiesta. Selezione di piu categorie
+  con spunte, Azzera per togliere tutte le selezioni, Applica per
+  confermare. Chiudendo il pannello senza applicare restano i filtri
+  precedenti. Nessuna selezione significa tutte le categorie; il numero
+  sull'imbuto indica le categorie selezionate.
+- Le categorie sono in OR tra loro e si combinano con la ricerca e
+  lo stato dell'attivita (anche Cestino). La ricerca testuale continua
+  a cercare nelle categorie e nelle loro descrizioni. Il report aperto
+  dai risultati rispetta le categorie selezionate. Il pannello non e
+  aggiunto a Tasklist, Card o Documenti. La selezione non e persistente
+  dopo l'uscita dalla Dashboard.
+- Impostazioni > Funzionalita: toccare il nome per rinominare
+  Dashboard, Calendario, Tasklist, Card o Documenti. Nome di massimo
+  24 caratteri; i nomi lunghi possono risultare abbreviati nella barra
+  su schermi stretti. Ripristina nome torna all'originale. Conferma
+  salva l'insieme dei nomi, ordine e visibilita; Dashboard resta fissa
+  e visibile. Nessuna modifica all'identita interna delle sezioni.
+- Tasklist: tocco sulla voce modifica testo, spunta e X indipendenti.
+  Rimossa la matita a destra della singola voce. Il riordino con
+  pressione prolungata e lo stato della spunta restano invariati.
+- Nessuna modifica allo schema DB rispetto alla build 38.
+
+PRECEDENTI MODIFICHE INCLUSE (build 33-38)
+- Conferma compatto in basso per attivita e tasklist, scompare durante
+  scorrimento. Tasklist vuote; guida vocale con una breve pausa.
+- Ricerca per categoria/descrizione; categorie rinominabili; riferimento,
+  importo e report CSV per attivita con importo.
+- Spostamento attivita con conservazione dell'orario.
+- Notifiche segnabili come viste, durata sveglia 3-30s, pressione lunga
+  campanella per disattivare sveglie scadute e controllo permessi
+  non ripetitivo. Rimosso riquadro giallo nella Dashboard.
+- Solo splash piccolo nativo. APK ARM64 compatto, compressione native.
+- Android Condividi/Invia verso Ainapp dove supportato; rimosso
+  completamente il comando Incolla dagli appunti nella Dashboard.
+- Card e Documenti attivabili e riordinabili dalle impostazioni,
+  editor con nome/descrizione come primo campo; allegati multipli
+  (fino a 10, fino a 50 MB per file nuovo), selezione anteprima,
+  ritaglio, rotazione, condivisione e scaricamento. PDF solo Documenti.
+  Nella lista niente codice o note; titolo su una riga.
+- Migrazioni DB cumulative fino alla v15. Il backup JSON delle
+  attivita non include Card/Documenti: conservare i file originali.
+
+INSTALLAZIONE
+1. Salvare backup del progetto e dei dati; conservare gli originali
+   di Card e Documenti.
+2. Estrarre questo ZIP in C:\Applications\Ainapp\flutter_app
+   sovrascrivendo soltanto i file corrispondenti. Non cancellare
+   gli altri file del progetto, inclusi asset, modello vocale offline,
+   lib/services/assets/asset_image_catalog.dart, chiave e firma.
+3. PowerShell nella cartella del progetto:
+   flutter pub get
+   flutter analyze
+   flutter test
+   .\build_ainapp_compatta.ps1 -Install
+   In caso di problemi non disinstallare l'app: verificare la firma
+   e il versionCode dell'APK e di quello gia installato.
+
+VERIFICHE
+Controllati delimitatori e import relativi nuovi, versione, integrita
+ZIP e presenza di tutte le revisioni precedenti. Test Flutter
+di regressione inclusi ma non eseguiti: Dart/Flutter e SDK Android
+non sono disponibili nell'ambiente. Il progetto sorgente fornito
+non includeva il catalogo immagini e gli asset originali; questo
+pacchetto non li sovrascrive. Compilare e provare sul dispositivo.

@@ -7,6 +7,8 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final VoidCallback? onOpenDatabase;
   final bool enableCardToggle;
+  final bool showSettings;
+  final String titleText;
 
   const OneAppTopHeader({
     super.key,
@@ -14,6 +16,8 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.onOpenDatabase,
     this.enableCardToggle = false,
+    this.showSettings = true,
+    this.titleText = 'Ainapp',
   });
 
   @override
@@ -48,11 +52,11 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Ainapp',
+              Text(
+                titleText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: const TextStyle(
                   color: kAppPrimary,
                   fontSize: 23,
                   fontWeight: FontWeight.w800,
@@ -81,13 +85,21 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
                 if (onOpenDatabase != null) {
                   onOpenDatabase!();
                 } else {
-                  Navigator.of(context).pop();
+                  Navigator.of(context).maybePop();
                 }
               },
             )
           : null,
       title: enableCardToggle ? _DashboardCardToggle(child: title) : title,
-      actions: actions,
+      actions: [
+        ...?actions,
+        if (showSettings)
+          IconButton(
+            tooltip: 'Impostazioni',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).pushNamed('/settings'),
+          ),
+      ],
     );
   }
 }

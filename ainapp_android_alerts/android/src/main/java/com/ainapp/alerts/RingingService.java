@@ -29,7 +29,7 @@ public final class RingingService extends Service {
                 player.start();
             } catch(Exception e) { Log.e("AinappAlerts","Cannot play alarm tone",e); release(); }
         }
-        handler.removeCallbacks(timeout); handler.postDelayed(timeout,10*60*1000L);
+        handler.removeCallbacks(timeout); handler.postDelayed(timeout,Alerts.durationSeconds(this)*1000L);
         return START_NOT_STICKY;
     }
     private void release() {

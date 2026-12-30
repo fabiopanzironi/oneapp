@@ -4,6 +4,10 @@ class Scadenza {
   final String categoria;
   final String? categoriaIconaPath;
   final double? importo;
+  final String? riferimento;
+  final double? importoPagato;
+  final DateTime? dataPagamento;
+  bool get pagamentoRegistrato => importo != null && importoPagato != null && importoPagato!.isFinite && importoPagato! >= 0 && dataPagamento != null;
   final bool isEntrata;
   final String periodicita;
   final DateTime dataScadenza;
@@ -30,6 +34,9 @@ class Scadenza {
     required this.categoria,
     this.categoriaIconaPath,
     this.importo,
+    this.riferimento,
+    this.importoPagato,
+    this.dataPagamento,
     required this.isEntrata,
     required this.periodicita,
     required this.dataScadenza,
@@ -78,6 +85,16 @@ class Scadenza {
     return oggi.difference(dataScad).inDays;
   }
 
+  /// Include anche una sveglia di oggi il cui orario è già passato.
+  bool hasExpiredAlarm(DateTime now) {
+    if(nelCestino || eseguita || !attiva || !svegliaAttiva) return false;
+    final parts=oraSveglia.split(':');
+    final hour=int.tryParse(parts.isEmpty?'':parts.first)??9;
+    final minute=parts.length>1?int.tryParse(parts[1])??0:0;
+    final due=DateTime(dataScadenza.year,dataScadenza.month,dataScadenza.day,hour,minute);
+    return !due.isAfter(now);
+  }
+
   bool get richiedeRipetizioneSvegliaScaduta =>
       !nelCestino && !eseguita && attiva && isScaduta && svegliaAttiva;
 
@@ -101,6 +118,11 @@ class Scadenza {
     bool clearCategoriaIcona = false,
     double? importo,
     bool clearImporto = false,
+    String? riferimento,
+    bool clearRiferimento = false,
+    double? importoPagato,
+    DateTime? dataPagamento,
+    bool clearPagamento = false,
     bool? isEntrata,
     String? periodicita,
     DateTime? dataScadenza,
@@ -139,6 +161,9 @@ class Scadenza {
           ? null
           : (categoriaIconaPath ?? this.categoriaIconaPath),
       importo: clearImporto ? null : (importo ?? this.importo),
+      riferimento: clearRiferimento ? null : (riferimento ?? this.riferimento),
+      importoPagato: clearImporto || clearPagamento || clearId ? null : (importoPagato ?? this.importoPagato),
+      dataPagamento: clearImporto || clearPagamento || clearId ? null : (dataPagamento ?? this.dataPagamento),
       isEntrata: isEntrata ?? this.isEntrata,
       periodicita: periodicita ?? this.periodicita,
       dataScadenza: dataScadenza ?? this.dataScadenza,
@@ -168,6 +193,9 @@ class Scadenza {
       'categoria': categoria,
       'categoria_icona_path': categoriaIconaPath,
       'importo': importo,
+      'riferimento': riferimento,
+      'importo_pagato': importo == null ? null : importoPagato,
+      'data_pagamento': importo == null ? null : dataPagamento?.toIso8601String(),
       'is_entrata': isEntrata ? 1 : 0,
       'periodicita': periodicita,
       'data_scadenza': dataScadenza.toIso8601String(),
@@ -207,6 +235,9 @@ class Scadenza {
     return Scadenza(
       dashboardOrder: (map['dashboard_order'] as num?)?.toInt(),
       id: map['id'] as int?,
+      riferimento: map['riferimento']?.toString(),
+      importoPagato: map['importo'] == null ? null : (map['importo_pagato'] as num?)?.toDouble(),
+      dataPagamento: map['importo'] == null ? null : DateTime.tryParse(map['data_pagamento']?.toString() ?? ''),
       titolo: (map['titolo'] ?? '') as String,
       categoria: (map['categoria'] ?? 'Altro') as String,
       categoriaIconaPath: rawCategoriaIcona as String?,

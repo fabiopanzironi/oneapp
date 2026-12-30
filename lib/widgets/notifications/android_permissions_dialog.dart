@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/app_colors.dart';
 import '../../services/notifications/alarm_service.dart';
 
 bool _permissionDialogVisible = false;
+const _permissionAcknowledgedKey = 'ainapp_permissions_prompt_ack_v1';
+Future<bool> permissionsPromptAcknowledged() async => (await SharedPreferences.getInstance()).getBool(_permissionAcknowledgedKey) ?? false;
+Future<void> acknowledgePermissionsPrompt() async { await (await SharedPreferences.getInstance()).setBool(_permissionAcknowledgedKey,true); }
 
 bool get androidPermissionsDialogVisible => _permissionDialogVisible;
 
@@ -52,6 +56,8 @@ Future<bool> confirmAndroidAlertPermissions(
   final status = await service.androidStatus();
   if (!context.mounted) return false;
   if (androidAlertsReady(status, needsAlarm: needsAlarm)) return true;
+  if(await permissionsPromptAcknowledged()) return true;
+  if(!context.mounted)return false;
 
   final choice = await showDialog<String>(
     context: context,
@@ -74,7 +80,7 @@ Future<bool> confirmAndroidAlertPermissions(
       ],
     ),
   );
-  if (choice == 'save') return true;
+  if (choice == 'save') { await acknowledgePermissionsPrompt(); return true; }
   if (choice != 'settings' || !context.mounted) return false;
   await showAndroidAlertPermissionsDialog(context, initialStatus: status);
   if (!context.mounted) return false;

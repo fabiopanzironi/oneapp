@@ -27,6 +27,8 @@ class AllegatoAttivitaHelper {
     'txt',
     'html',
     'htm',
+    'webp',
+    'csv',
   ];
 
   static const int maxAllegati = 3;
@@ -54,6 +56,8 @@ class AllegatoAttivitaHelper {
 
   static String mimeTypeForExtension(String ext) {
     switch (ext.toLowerCase()) {
+      case 'webp': return 'image/webp';
+      case 'csv': return 'text/csv';
       case 'pdf':
         return 'application/pdf';
       case 'png':
@@ -81,6 +85,8 @@ class AllegatoAttivitaHelper {
 
   static Future<void> apriAllegatoConProgramma(BuildContext context, String? rawPath) =>
       _AllegatoAnteprima.apriAllegatoConProgramma(context, rawPath);
+
+  static Future<String> importaFileCondiviso(String path) => _copiaInCartellaAllegati(File(path), p.basename(path));
 
   static Future<String?> scegliESalvaAllegato({BuildContext? context}) async {
     if (kIsWeb) {
@@ -194,7 +200,7 @@ class AllegatoAttivitaHelper {
         .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     return p.join(
       dir.path,
-      '${DateTime.now().millisecondsSinceEpoch}_$safeBase.$ext',
+      '${DateTime.now().microsecondsSinceEpoch}_$safeBase.$ext',
     );
   }
 

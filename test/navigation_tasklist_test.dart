@@ -5,11 +5,18 @@ import 'package:ainapp/models/tasklist.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('All sections are enabled by default and Dashboard cannot move or hide', () {
-    expect(NavigationConfig.defaults().visible, AppSection.values);
+  test('Only Dashboard and Calendario are enabled by default; Dashboard cannot move or hide', () {
+    expect(NavigationConfig.defaults().visible, [AppSection.dashboard, AppSection.calendario]);
+    expect(NavigationConfig.defaults().order, AppSection.values);
     final config = NavigationConfig([AppSection.card, AppSection.dashboard, AppSection.tasklist], [AppSection.tasklist]);
     expect(config.order.first, AppSection.dashboard);
     expect(config.visible, [AppSection.dashboard, AppSection.tasklist]);
+  });
+  test('First startup only shows Dashboard and Calendario', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = NavigationSettings.instance;
+    await settings.load();
+    expect(settings.config.value.visible, [AppSection.dashboard, AppSection.calendario]);
   });
   test('Saved navigation configuration is restored', () async {
     SharedPreferences.setMockInitialValues({});

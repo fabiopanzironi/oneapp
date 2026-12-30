@@ -22,7 +22,10 @@ mixin _BackupExport on _DatabaseScreenStateBase {
         return;
       }
 
+      final descriptions=<String,String>{};
+      for(final name in scadenze.map((s)=>s.categoria).toSet()){descriptions[name]=await DatabaseHelper.instance.getCategoryDescription(name);}
       final payload = {
+        'categoryDescriptions': descriptions,
         'backupAt': DateTime.now().toIso8601String(),
         'count': scadenze.length,
         'scadenze': scadenze.map((s) => s.toMap()).toList(),

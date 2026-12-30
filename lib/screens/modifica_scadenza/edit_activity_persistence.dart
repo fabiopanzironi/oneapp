@@ -21,7 +21,12 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
           ? widget.scadenza.categoria
           : _categoria.trim(),
       importo: importo,
+      riferimento: _referenceCtrl.text.trim(),
+      clearRiferimento: _referenceCtrl.text.trim().isEmpty,
       clearImporto: importo == null,
+      importoPagato: importo == null ? null : _paidAmount,
+      dataPagamento: importo == null ? null : _paidDate,
+      clearPagamento: importo == null || _paidAmount == null || _paidDate == null,
       isEntrata: _isEntrata,
       periodicita: _periodicita,
       dataScadenza: dataConOra,
@@ -46,13 +51,18 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   @override
   Future<void> _salvaERientra(Scadenza aggiornata) async {
     if (_savingActivity || _voiceBusy) return;
+    if (_importoCtrl.text.trim().isNotEmpty && parseAttivitaImporto(_importoCtrl.text)==null) {
+      setState(()=>_importoAperto=true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci un importo valido.')));
+      return;
+    }
     final mapsError = ActivityMaps.validate(_mapsCtrl.text);
     if (mapsError != null) {
       setState(() => _mapsOpen = true);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
       return;
     }
-    _savingActivity = true;
+    setState(()=>_savingActivity = true);
     try {
       if (aggiornata.attiva && !aggiornata.eseguita) {
         final canSave = await confirmAndroidAlertPermissions(
@@ -125,8 +135,10 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
         }
       }
       if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Salvataggio non riuscito: $e')));
     } finally {
-      _savingActivity = false;
+      if(mounted) setState(()=>_savingActivity=false);
     }
   }
 
@@ -145,6 +157,11 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   @override
   Future<void> _salva() async {
     if (_savingActivity || _voiceBusy) return;
+    if (_importoCtrl.text.trim().isNotEmpty && parseAttivitaImporto(_importoCtrl.text)==null) {
+      setState(()=>_importoAperto=true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci un importo valido.')));
+      return;
+    }
     final mapsError = ActivityMaps.validate(_mapsCtrl.text);
     if (mapsError != null) {
       setState(() => _mapsOpen = true);
@@ -169,6 +186,11 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   @override
   Future<void> _copiaAttivita() async {
     if (_voiceBusy || _savingActivity) return;
+    if (_importoCtrl.text.trim().isNotEmpty && parseAttivitaImporto(_importoCtrl.text)==null) {
+      setState(()=>_importoAperto=true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci un importo valido.')));
+      return;
+    }
     final mapsError = ActivityMaps.validate(_mapsCtrl.text);
     if (mapsError != null) {
       setState(() => _mapsOpen = true);

@@ -1,0 +1,49 @@
+AINAPP — BUILD 36 — Documenti e Card
+Versione 26.12.29.04; VersionCode 26122904.
+Pacchetto incrementale per il progetto aggiornato alla build 35.
+Mantenere gli asset, il modello vocale offline e la firma del progetto.
+
+NOVITA
+- Sezione Documenti: visibile nella barra e in Impostazioni >
+  Funzionalità. Può essere nascosta, riattivata e riordinata come Card,
+  senza cancellare documenti. Le vecchie impostazioni ricevono la
+  nuova voce; le successive scelte esplicite vengono conservate.
+- Stessa schermata ed editor delle Card. Descrizione, note facoltative,
+  foto da fotocamera e galleria, allegati JPG/JPEG/PNG/WebP e PDF.
+  Un file per documento; eventuali fronte/retro possono essere
+  archiviati come due documenti o in un unico PDF. I PDF si aprono
+  con un'app compatibile installata sul dispositivo. Nessun OCR.
+- Ritaglio e rotazione per immagini. Riquadro documento verticale o
+  orizzontale, per non imporre il formato carta di credito.
+- Entrambe le sezioni: Condividi (WhatsApp, email o altra app
+  compatibile scelta dall'utente) e Scarica (finestra di salvataggio).
+  Il file viene condiviso solo su comando esplicito, non inviato
+  automaticamente. Le azioni sono nel menu della lista e nell'editor.
+- Lista: solo miniatura, titolo completo su una sola riga, menu.
+  Font adattato allo spazio per i titoli molto lunghi; niente codice
+  o note nella lista. Dati sempre modificabili nell'editor.
+- Documenti in una tabella SQLite separata (migrazione v13 -> v14)
+  e file in cartella privata documenti dell'app; nessuna nuova
+  integrazione cloud. Non è stato aggiunto PIN o cifratura specifica.
+  L'attuale backup JSON delle sole attività NON comprende documenti
+  e card: conservare gli originali/esportare i file importanti.
+- Reset selettivo attività/categorie non elimina più tutto il database:
+  preserva anche Card, Documenti e Tasklist.
+- Mantenuta la configurazione APK compatta della build 35.
+
+INSTALLAZIONE
+Prima eseguire un backup e conservare i documenti originali.
+Estrarre sovrascrivendo i file corrispondenti nel progetto Flutter.
+PowerShell:
+  .\build_ainapp_compatta.ps1 -Install
+Oppure:
+  flutter pub get
+  flutter build apk --release
+  adb install -r build\app\outputs\flutter-apk\app-release.apk
+Non disinstallare automaticamente se si verifica un errore.
+
+VERIFICHE
+Controlli statici sui sorgenti, sulla migrazione SQLite e ZIP.
+Flutter/SDK Android non presenti nell'ambiente: build e test sul
+telefono non eseguiti. Verificare foto, PDF, rotazione, salvataggio,
+scelta app di condivisione e impostazioni prima dell'uso.

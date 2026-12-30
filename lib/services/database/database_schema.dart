@@ -24,6 +24,9 @@ class _DatabaseSchema {
             titolo TEXT NOT NULL,
             categoria TEXT NOT NULL,
             importo REAL,
+            riferimento TEXT,
+            importo_pagato REAL,
+            data_pagamento TEXT,
             is_entrata INTEGER NOT NULL DEFAULT 0,
             periodicita TEXT NOT NULL,
             data_scadenza TEXT NOT NULL,
@@ -45,12 +48,15 @@ class _DatabaseSchema {
         ''');
 
         await _createTasklists(db);
+        await _createDocuments(db);
+        await _createMeasurements(db);
         await db.execute('''
           CREATE TABLE cards (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             nome TEXT NOT NULL,
             codice TEXT NOT NULL DEFAULT '',
             imagePath TEXT,
+            attachmentPaths TEXT,
             sortOrder INTEGER NOT NULL DEFAULT 0
           )
         ''');
@@ -58,11 +64,13 @@ class _DatabaseSchema {
         await db.execute('''
           CREATE TABLE categorie (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            nome TEXT NOT NULL UNIQUE
+            nome TEXT NOT NULL UNIQUE,
+            descrizione TEXT
           )
         ''');
       },
       onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 16) await _createMeasurements(db);
         if (oldVersion < 2) {
           await _addColumnIfMissing(db, 'scadenze', 'image_path', 'TEXT');
           await _addColumnIfMissing(db, 'scadenze', 'allegato_path', 'TEXT');
@@ -88,7 +96,8 @@ class _DatabaseSchema {
           await db.execute('''
             CREATE TABLE IF NOT EXISTS categorie (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
-              nome TEXT NOT NULL UNIQUE
+              nome TEXT NOT NULL UNIQUE,
+            descrizione TEXT
             )
           ''');
         }
@@ -102,7 +111,8 @@ class _DatabaseSchema {
           await db.execute('''
             CREATE TABLE IF NOT EXISTS categorie (
               id INTEGER PRIMARY KEY AUTOINCREMENT,
-              nome TEXT NOT NULL UNIQUE
+              nome TEXT NOT NULL UNIQUE,
+            descrizione TEXT
             )
           ''');
         }
@@ -160,11 +170,54 @@ class _DatabaseSchema {
           await _addColumnIfMissing(db, 'tasklists', 'background_color', 'INTEGER NOT NULL DEFAULT 4294967295');
           await _addColumnIfMissing(db, 'tasklists', 'foreground_color', 'INTEGER NOT NULL DEFAULT 4280361249');
         }
+        if (oldVersion < 14) {
+          await _createDocuments(db);
+        }
+        if (oldVersion < 15) {
+          await _addColumnIfMissing(db, 'cards', 'attachmentPaths', 'TEXT');
+          await _addColumnIfMissing(db, 'documents', 'attachmentPaths', 'TEXT');
+        }
+        if (oldVersion < 13) {
+          await _addColumnIfMissing(db, 'scadenze', 'riferimento', 'TEXT');
+          await _addColumnIfMissing(db, 'scadenze', 'importo_pagato', 'REAL');
+          await _addColumnIfMissing(db, 'scadenze', 'data_pagamento', 'TEXT');
+          await _addColumnIfMissing(db, 'categorie', 'descrizione', 'TEXT');
+        }
         if (oldVersion < 12) {
           await _addColumnIfMissing(db, 'tasklists', 'manual_order', 'INTEGER');
         }
       },
     );
+  }
+
+  Future<void> _createMeasurements(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS measurements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        value REAL NOT NULL,
+        second_value REAL,
+        recorded_at TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        attachments TEXT NOT NULL DEFAULT '[]'
+      )
+    ''');
+    await db.execute('CREATE INDEX IF NOT EXISTS measurements_kind_date ON measurements(kind, recorded_at DESC)');
+  }
+
+  Future<void> _createDocuments(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS documents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        codice TEXT NOT NULL DEFAULT '',
+        imagePath TEXT,
+        attachmentPaths TEXT,
+        sortOrder INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
   }
 
   Future<void> _createTasklists(Database db) async {

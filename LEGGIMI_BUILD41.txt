@@ -1,0 +1,35 @@
+AINAPP — BUILD 41 — 26.12.30.01 (26123001)
+Aggiornamento incrementale rispetto ai sorgenti consegnati
+nel file flutter_src_20261230_1559.zip (build 40).
+
+MODIFICHE
+- Note di nuova attività e modifica attività: tre righe visibili,
+  scrollbar verticale persistente quando il testo eccede l'area.
+  È possibile inserire ulteriori righe; il testo non viene troncato.
+  Microfono fuori dal campo, a destra, visibile solo senza focus.
+  Toccando fuori dal campo note il focus viene rimosso.
+- Documenti: ricerca immediata senza distinzione maiuscole/minuscole
+  nella descrizione e nelle note (campi nome/codice esistenti).
+  X per azzerare, messaggio se non ci sono risultati. Il riordino
+  è sospeso durante una ricerca per proteggere l'ordine originale.
+  Card resta invariata, nessuna migrazione del database.
+- Refactoring mirato: widget note riutilizzabile, ricerca centralizzata
+  nel modello, layout e menu card/documenti organizzati in metodi.
+- Pulsante Conferma e funzionalità Peso lasciati invariati in attesa
+  della scelta grafica e funzionale.
+
+INSTALLAZIONE
+Estrarre questo ZIP nella root del progetto Flutter originale,
+sovrascrivendo i file corrispondenti. Non rimuovere asset, modelli
+vocali, database, chiavi o gli altri file già presenti.
+Eseguire:
+  flutter pub get
+  flutter analyze
+  flutter test
+  .\build_ainapp_compatta.ps1 -Install
+
+VERIFICHE
+Test di regressione aggiunti per note e ricerca.
+Flutter/Dart e SDK Android non sono disponibili in questo ambiente;
+test e compilazione devono essere eseguiti nel progetto originale,
+che contiene anche gli asset non presenti nell'archivio ricevuto.

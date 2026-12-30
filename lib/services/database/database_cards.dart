@@ -2,22 +2,24 @@ part of 'database_helper.dart';
 
 class _DatabaseCards {
   final DatabaseHelper _owner;
-  const _DatabaseCards(this._owner);
+  final bool documents;
+  const _DatabaseCards(this._owner, {this.documents = false});
+  String get _table => documents ? 'documents' : 'cards';
 
   Future<int> insertCard(FedeltaCard card) async {
     final db = await _owner.database;
     final maxRes = await db.rawQuery(
-      'SELECT COALESCE(MAX(sortOrder), -1) + 1 AS nextOrder FROM cards',
+      'SELECT COALESCE(MAX(sortOrder), -1) + 1 AS nextOrder FROM $_table',
     );
     final nextOrder = Sqflite.firstIntValue(maxRes) ?? 0;
     final map = card.copyWith(sortOrder: card.sortOrder == 0 ? nextOrder : card.sortOrder).toMap()
       ..remove('id');
-    return db.insert('cards', map);
+    return db.insert(_table, map);
   }
 
   Future<List<FedeltaCard>> getAllCards() async {
     final db = await _owner.database;
-    final rows = await db.query('cards', orderBy: 'sortOrder ASC, id ASC');
+    final rows = await db.query(_table, orderBy: 'sortOrder ASC, id ASC');
     return rows.map(FedeltaCard.fromMap).toList();
   }
 
@@ -26,7 +28,7 @@ class _DatabaseCards {
     final db = await _owner.database;
     // The dedicated reorder operation is the only writer of sortOrder.
     final map = card.toMap()..remove('id')..remove('sortOrder');
-    return db.update('cards', map, where: 'id = ?', whereArgs: [card.id]);
+    return db.update(_table, map, where: 'id = ?', whereArgs: [card.id]);
   }
 
   Future<void> updateCardsOrder(List<FedeltaCard> orderedCards) async {
@@ -37,7 +39,7 @@ class _DatabaseCards {
         final c = orderedCards[i];
         if (c.id != null) {
           batch.update(
-            'cards',
+            _table,
             {'sortOrder': i},
             where: 'id = ?',
             whereArgs: [c.id],
@@ -50,6 +52,6 @@ class _DatabaseCards {
 
   Future<int> deleteCard(int id) async {
     final db = await _owner.database;
-    return db.delete('cards', where: 'id = ?', whereArgs: [id]);
+    return db.delete(_table, where: 'id = ?', whereArgs: [id]);
   }
 }

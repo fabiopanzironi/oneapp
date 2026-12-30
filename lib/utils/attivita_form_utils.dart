@@ -4,8 +4,10 @@ import '../models/monthly_weekday_recurrence.dart';
 String formatAttivitaTime(TimeOfDay time) =>
     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
-double? parseAttivitaImporto(String text) =>
-    double.tryParse(text.trim().replaceAll(',', '.'));
+double? parseAttivitaImporto(String text) {
+  final value=double.tryParse(text.trim().replaceAll(',', '.'));
+  return value == null || !value.isFinite || value < 0 ? null : value;
+}
 
 int? mesiPerPeriodicita(String periodicita) {
   if (MonthlyWeekdayRecurrence.fromLabel(periodicita) != null) return 1;

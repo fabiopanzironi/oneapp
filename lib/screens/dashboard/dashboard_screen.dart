@@ -1,9 +1,6 @@
 import 'dart:async';
-import '../../services/settings/advance_notification_settings.dart';
-import '../../models/attivita_form_options.dart';
 import '../../services/activities/activity_maps.dart';
 import '../../services/assets/asset_image_catalog.dart';
-import '../../services/voice/voice_input_settings.dart';
 import '../../widgets/attivita/stato_filter_bar.dart';
 import '../../widgets/attivita/attivita_basic_fields.dart';
 
@@ -20,12 +17,11 @@ import '../../models/scadenza.dart';
 import '../../services/notifications/alarm_service.dart';
 import '../../services/categories/category_service.dart';
 import '../../services/database/database_helper.dart';
-import '../../services/registration/registration_service.dart';
-import '../../widgets/account/account_settings_dialog.dart';
 import '../../widgets/common/oneapp_top_header.dart';
 import '../modifica_scadenza/modifica_scadenza_screen.dart';
 import '../nuova_scadenza/nuova_scadenza_screen.dart';
-import '../settings/features_screen.dart';
+import 'activity_report.dart';
+import 'dashboard_category_filter.dart';
 
 part 'dashboard_alarm_dialogs.dart';
 part 'dashboard_layout.dart';
@@ -68,7 +64,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   final Set<int> _restoring = {};
   List<String> _categorie = [];
   Map<String, String> _categoryIcons = {};
-  String _filtroCategoria = 'Tutte';
+  Set<String> _filtroCategorie = {};
 
   FiltroStatoReminder _filtroStato = FiltroStatoReminder.tutte;
   bool _mostraEseguite = false;
@@ -138,11 +134,10 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
       if (!mounted) return;
       await _loadData();
       if (!mounted) return;
-      DateTime proposed = before != null && after != null && _due(before).isBefore(_due(after))
-          ? _due(before).add(Duration(minutes: _due(after).difference(_due(before)).inMinutes ~/ 2))
-          : before != null ? _due(before).add(const Duration(minutes: 30))
-          : after != null ? _due(after).subtract(const Duration(minutes: 30)) : _due(moving);
-      if (before == null || after == null) return;
+      final original = _due(moving);
+      final anchor = before != null ? _due(before) : after != null ? _due(after) : original;
+      DateTime proposed = DateTime(anchor.year,anchor.month,anchor.day,original.hour,original.minute);
+      if (before == null && after == null) return;
       final accepted = await showDialog<DateTime>(context: context,
         builder: (ctx) => StatefulBuilder(builder: (ctx, update) => Dialog(
           insetPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
@@ -151,21 +146,24 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
           child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 430),
             child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Text("Confermare la data e l'orario", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const Text("Confermare la data", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
                 Row(children: [SizedBox(width: 30, height: 30, child: _leadingScadenza(moving)), const SizedBox(width: 8), Expanded(child: Text(moving.titolo, style: const TextStyle(fontSize: 16,fontWeight: FontWeight.w700)))]),
                 const SizedBox(height: 14),
-                Text('Dopo: ${before.titolo}', style: const TextStyle(fontSize: 13,color: Colors.black54)),
+                if (before != null) Text('Dopo: ${before.titolo}', style: const TextStyle(fontSize: 13,color: Colors.black54)),
                 const SizedBox(height: 4),
-                Text('Prima: ${after.titolo}', style: const TextStyle(fontSize: 13,color: Colors.black54)),
+                if (after != null) Text('Prima: ${after.titolo}', style: const TextStyle(fontSize: 13,color: Colors.black54)),
                 const SizedBox(height: 18),
-                buildAttivitaDateTimeFields(context: ctx, dueDate: proposed,
-                  dueTime: TimeOfDay.fromDateTime(proposed),
-                  onDateChanged: (value) => update(() => proposed = DateTime(value.year,value.month,value.day,proposed.hour,proposed.minute)),
-                  onTimeChanged: (value) => update(() => proposed = DateTime(proposed.year,proposed.month,proposed.day,value.hour,value.minute))),
+                OutlinedButton.icon(icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(DateFormat('dd/MM/yyyy').format(proposed)),
+                  onPressed: () async {
+                    final selected = await showDatePicker(context: ctx, initialDate: proposed,
+                      firstDate: DateTime(1900), lastDate: DateTime(2100));
+                    if (selected != null && ctx.mounted) update(() => proposed = DateTime(selected.year,selected.month,selected.day,original.hour,original.minute));
+                  }),
+                Text('Orario invariato: ${moving.oraSveglia}', style: const TextStyle(color: Colors.black54)),
                 const SizedBox(height: 18),
                 const Text('La posizione verrà mantenuta anche senza modificare la scadenza.', style: TextStyle(fontSize: 12.5,color: Colors.black54)),
-                if (!_due(before).isBefore(proposed) || !proposed.isBefore(_due(after))) const Padding(padding: EdgeInsets.only(top: 6), child: Text('La data proposta non è compresa tra le due scadenze.', style: TextStyle(fontSize: 12,color: Colors.red))),
                 const SizedBox(height: 14),
                 SizedBox(height: 44, child: FilledButton(onPressed: () => Navigator.pop(ctx, proposed), style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1565C0)), child: const Text('Conferma'))),
                 const SizedBox(height: 6), TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
@@ -174,7 +172,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
           ),
         )));
       if (!mounted || accepted == null) return;
-      final updated = moving.copyWith(dataScadenza: accepted, oraSveglia: DateFormat('HH:mm').format(accepted), synced: false);
+      final updated = moving.copyWith(dataScadenza: accepted, synced: false);
       await DatabaseHelper.instance.saveDashboardOrder(all.map((s) => s.id!).toList(), rescheduled: updated);
       if (mounted) await _loadData();
     } catch (_) {
@@ -293,7 +291,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
           _scadenze.removeWhere((s) => s.id == id);
           _scadenze.add(active);
           _filtroStato = FiltroStatoReminder.tutte;
-          _filtroCategoria = 'Tutte';
+          _filtroCategorie.clear();
           _mostraEseguite = false;
           _ricercaAperta = false;
           _testoRicerca = '';
@@ -313,7 +311,71 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     }
   }
 
-  Map<String, bool> _androidAlertStatus = {};
+  List<Map<String,dynamic>> _notificationHistory=[];
+  Timer? _historyTimer;
+  bool _historyBusy=false;
+  int get _unread => _notificationHistory.where((e)=>e['seen']!=true).length;
+  Future<void> _refreshHistory() async {
+    if(_historyBusy || !AlarmService.instance.isAndroid) return;
+    _historyBusy=true;
+    try {
+      final rows=await AlarmService.instance.notificationHistory();
+      if(mounted && rows.toString()!=_notificationHistory.toString())setState(()=>_notificationHistory=rows);
+    }catch(e){debugPrint('Lettura notifiche: $e');}finally{_historyBusy=false;}
+  }
+  bool _disablingExpiredAlarms=false;
+  void _offerDisableExpiredAlarms() {
+    if(_disablingExpiredAlarms)return;
+    final now=DateTime.now();
+    final count=_scadenze.where((s)=>s.hasExpiredAlarm(now)).length;
+    final messenger=ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      duration:const Duration(seconds:6),
+      content:Text(count==0?'Nessuna sveglia scaduta attiva.':'Disattivare tutte le sveglie già scadute ($count)?'),
+      action:count==0?null:SnackBarAction(label:'Disattiva',onPressed:() async {
+        if(_disablingExpiredAlarms)return;
+        _disablingExpiredAlarms=true;
+        try{
+          final changed=await DatabaseHelper.instance.disableExpiredAlarms(DateTime.now());
+          await AlarmService.instance.syncAllAlarmsFromDb();
+          if(!mounted)return;
+          await _loadData();
+          if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content:Text(AlarmService.instance.androidError.value == null ? '$changed sveglie scadute disattivate. Attività invariate.' : '$changed sveglie disattivate nel database. Verifica gli avvisi Android: aggiornamento non riuscito.'),
+            duration:const Duration(seconds:3)));
+        }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Impossibile disattivare le sveglie: $e')));}
+        finally{_disablingExpiredAlarms=false;}
+      }),
+    ));
+  }
+  Future<void> _openNotificationHistory() async {
+    await _refreshHistory();
+    if(!mounted)return;
+    final snapshot=List<Map<String,dynamic>>.of(_notificationHistory);
+    final unread=snapshot.where((e)=>e['seen']!=true).map((e)=>e['key'].toString()).toList();
+    final selected=await showDialog<List<String>>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Notifiche e sveglie'),
+      content:SizedBox(width:330,height:snapshot.isEmpty?65:300,child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text('${unread.length} avvisi non visti'),
+        const SizedBox(height:8),
+        if(snapshot.isEmpty)const Text('Nessuna notifica ricevuta.'),
+        if(snapshot.isNotEmpty)Flexible(child:ListView(shrinkWrap:true,children:[
+          for(final row in snapshot) ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:Icon(row['seen']==true?Icons.check_circle_outline:Icons.notifications_active_outlined,color:row['seen']==true?Colors.grey:kAppPrimary),
+            title:Text(row['title']?.toString()??'Avviso'),
+            subtitle:Text(row['body']?.toString()??''),
+            trailing:row['seen']==true?null:IconButton(tooltip:'Segna come vista',icon:const Icon(Icons.visibility_outlined),onPressed:()=>Navigator.pop(ctx,[row['key'].toString()])),
+          ),
+        ])),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Chiudi')),
+        FilledButton(onPressed:unread.isEmpty?null:()=>Navigator.pop(ctx,unread),child:const Text('Segna tutte come viste'))],
+    ));
+    if(selected!=null){try{await AlarmService.instance.markNotificationsSeen(selected);await _refreshHistory();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Impossibile aggiornare le notifiche: $e')));}}
+  }
+  Map<String,String> _categoryDescriptions = {};
 
   void _onExternalRefresh() {
     if (!mounted) return;
@@ -330,10 +392,13 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
       setState(() => _testoRicerca = _ricercaCtrl.text);
     });
     _loadData(checkStartupMultiAlarm: true);
+    _refreshHistory();
+    if(AlarmService.instance.isAndroid) _historyTimer=Timer.periodic(const Duration(seconds:3),(_)=>_refreshHistory());
   }
 
   @override
   void dispose() {
+    _historyTimer?.cancel();
     _trashToastTimer?.cancel();
     _stopDragScroll();
     _dashboardScroll.dispose();
@@ -346,8 +411,8 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      _popupAvvioGiaMostrato = false;
-      _loadData(checkStartupMultiAlarm: true);
+      _loadData(checkStartupMultiAlarm: false);
+      _refreshHistory();
     }
   }
 
@@ -363,13 +428,34 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   bool _isAssetPath(String path) => AssetImageCatalog.isAssetPath(path);
   String _normalizePath(String path) => AssetImageCatalog.normalizePath(path);
 
+  Map<String, String> get _categoryFilterOptions => dashboardCategoryOptions([
+    ..._categorie,
+    ..._scadenze.map((s) => s.categoria),
+    ..._deletedActivities.map((s) => s.categoria),
+  ]);
+
+  bool _corrispondeCategoria(Scadenza s) =>
+      matchesDashboardCategory(s.categoria, _filtroCategorie);
+
+  Future<void> _apriFiltroCategorie() async {
+    FocusScope.of(context).unfocus();
+    final selected = await showDashboardCategoryFilter(context,
+      categories: _categoryFilterOptions, selected: _filtroCategorie);
+    if (!mounted || selected == null) return;
+    setState(() {
+      _filtroCategorie = selected
+          .map((key) => dashboardCategoryKey(CategoryService.instance.resolveRenamed(key)))
+          .where(_categoryFilterOptions.containsKey).toSet();
+    });
+  }
+
   bool _corrispondeRicerca(Scadenza s) {
     if (!_ricercaAperta) return true;
     final query = _testoRicerca.trim().toLowerCase();
     if (query.isEmpty) return true;
     final descrizione = s.titolo.toLowerCase();
     final note = (s.note ?? '').toLowerCase();
-    return descrizione.contains(query) || note.contains(query);
+    return descrizione.contains(query) || note.contains(query) || s.categoria.toLowerCase().contains(query) || (_categoryDescriptions[s.categoria.toLowerCase()] ?? '').toLowerCase().contains(query) || (s.riferimento ?? '').toLowerCase().contains(query);
   }
 
   void _attivaRicerca() {
@@ -414,25 +500,28 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
       final ripetiScadute = results[2] as bool;
       final allertaMultipla = results[3] as bool;
       final catIcons = results[4] as Map<String, String>;
+      final descriptions = <String,String>{};
+      for(final cat in cats) { descriptions[cat.toLowerCase()] = await categoryService.getDescription(cat); }
+      if (!mounted || generation != _loadGeneration) return;
 
       setState(() {
         _scadenze = scadenze;
         _deletedActivities = deleted;
         _categorie = cats;
         _categoryIcons = catIcons;
+        _categoryDescriptions = descriptions;
         _ripetiSveglieScadute = ripetiScadute;
         _allertaMultiplaAvvio = allertaMultipla;
-        if (_filtroCategoria != 'Tutte' &&
-            !_categorie.contains(_filtroCategoria)) {
-          _filtroCategoria = 'Tutte';
-        }
+        final available = _categoryFilterOptions.keys.toSet();
+        _filtroCategorie = _filtroCategorie
+            .map((key) => dashboardCategoryKey(categoryService.resolveRenamed(key)))
+            .where(available.contains).toSet();
         _loading = false;
       });
 
       await AlarmService.instance.syncAllAlarmsFromDb();
       final androidStatus = await AlarmService.instance.androidStatus();
       if (!mounted || generation != _loadGeneration) return;
-      setState(() => _androidAlertStatus = androidStatus);
       final ringing =
           (await AlarmService.instance.pendingAndroidAlarms()).isNotEmpty;
       if (ringing ||
@@ -471,7 +560,7 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
         _scadenze = [];
         _deletedActivities = [];
         _categorie = [];
-        _filtroCategoria = 'Tutte';
+        _filtroCategorie.clear();
         _loading = false;
       });
     }
@@ -502,8 +591,6 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     return raw;
   }
 
-  Future<void> _apriDialogImpostazioniAvvisi();
-  Future<void> _apriImpostazioni();
 
   void _mostraToastEDialogSveglieMultiple(
     List<GruppoSveglieOrario> gruppiMultipli,

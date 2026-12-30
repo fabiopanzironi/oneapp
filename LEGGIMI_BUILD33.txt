@@ -1,0 +1,66 @@
+AINAPP — AGGIORNAMENTO CUMULATIVO BUILD 33
+Versione Android visibile: 26.12.25.02
+pubspec.yaml: version: 26.12.25+33
+
+INSTALLAZIONE
+1. Eseguire un backup del progetto e dei dati Ainapp.
+2. Estrarre il contenuto di questo ZIP in C:\Applications\Ainapp\flutter_app
+   sovrascrivendo i file corrispondenti. Non eliminare la cartella
+   esistente: questo pacchetto contiene solo i file modificati e nuovi
+   rispetto a flutter_src_20261229_1600.zip. Conservare tutti gli asset,
+   il catalogo immagini e la configurazione di firma del progetto.
+3. Dalla cartella flutter_app eseguire:
+   flutter pub get
+   flutter analyze
+   flutter test
+   flutter build apk --release
+4. Provare l'aggiornamento sul telefono Android; non disinstallare
+   l'app precedente se si desidera mantenere i dati locali.
+
+MODIFICHE
+- Campanellina: tocco normale per lo storico; pressione prolungata
+  per mostrare il toast con pulsante Disattiva. Alla conferma tutte
+  le sveglie di attività aperte, attive e già scadute (incluso oggi
+  dopo l'orario) vengono disattivate nel database e risincronizzate.
+  Le attività non sono completate o eliminate. Sveglie future,
+  notifiche ordinarie e preavvisi non vengono disattivati.
+- Splash: logo originale grande al centro, sfondo bianco, per circa
+  1,3 secondi al nuovo avvio e al primo ritorno nell'app in un nuovo
+  giorno. Non si ripete a ogni ritorno in giornata.
+- Conferma: pulsante compatto in basso a destra, senza Salva in alto,
+  per attività e tasklist. Scompare durante lo scorrimento e ritorna
+  quando si ferma.
+- Ricerca: anche nome e descrizione categoria, riferimento, note;
+  include attività eseguite. Categorie: nome e descrizione modificabili.
+- Spostamento attività: cambia la data, conserva l'orario originale.
+- Tasklist vuote consentite; modifica del testo delle singole voci;
+  indicazione vocale "una breve pausa" anziché "un secondo".
+- Card: rimossa l'indicazione visiva del trascinamento; tocco apre
+  la modifica, pressione prolungata conserva il riordino.
+- Riferimento facoltativo per attività (es. Merolli), pagamento con
+  importo effettivo, data e ricevuta, report filtrabile solo per
+  attività con importo valido; esportazione CSV. Un importo pagato
+  cumulativo e una data di pagamento per attività, non più movimenti
+  bancari separati. Esempio: ricerca Merolli, categoria Gas o Luce.
+- Notifiche: storico per avvisi ricevuti; segna singole o tutte come
+  viste, aggiornamento badge. Durata suono sveglia da 3 a 30 secondi
+  con default 3. Pannello sveglie disabilitabile. Promemoria di
+  controllo permessi non ripetuto a ogni modifica.
+- Android: Ainapp riceve condivisioni di testo e file da app compatibili
+  (Condividi / Invia, testo selezionato). Funzione Incolla dagli appunti
+  disponibile nella dashboard: il semplice Copia non apre il menu
+  condivisione di Android. Il contenuto si può collegare a una nuova
+  attività oppure a una esistente. Fino a 3 allegati e 50 MB per file;
+  dipende dai tipi e permessi concessi dall'app di origine.
+- Database: migrazione dalla versione 12 alla 13 con campi opzionali.
+
+VERIFICHE
+Eseguiti controlli lessicali di parentesi e import relativi nuovi,
+test SQL locale di schema e migrazione v12->v13, XML Manifest,
+corrispondenza esatta del logo originale, integrità dello ZIP.
+Il sorgente allegato non conteneva il catalogo immagini
+lib/services/assets/asset_image_catalog.dart già referenziato dal
+progetto, né gli asset originali. Conservare quelli locali.
+Flutter/Dart e SDK Android non disponibili nell'ambiente: non sono
+stati eseguiti flutter analyze, flutter test o la build APK. Sono
+inclusi test di regressione da eseguire nel progetto completo.

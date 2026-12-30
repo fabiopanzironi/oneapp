@@ -28,7 +28,7 @@ class _TasklistVoiceDialogState extends State<_TasklistVoiceDialog> {
   static const _blue = Color(0xFF1565C0);
   static const _prompts = [
     'Dimmi il titolo della nuova tasklist.',
-    'Scandisci ogni voce singolarmente, con una pausa di un secondo tra una voce e l’altra. Per terminare, di’ grazie o stop.',
+    'Scandisci ogni voce singolarmente, con una breve pausa tra una voce e l’altra. Per terminare, di’ grazie o stop.',
   ];
   final _levels = List<double>.filled(12, 0);
   int _phase = 0;

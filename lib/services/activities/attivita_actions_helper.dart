@@ -72,6 +72,8 @@ class AttivitaActionsHelper {
 
     final copia = originale.copyWith(
       clearId: true,
+      eseguita: false,
+      clearPagamento: true,
       titolo: confirmedTitle.trim(),
       clearAllegato: true,
       synced: false,

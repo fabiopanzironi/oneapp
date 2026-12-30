@@ -18,10 +18,19 @@ mixin _BackupImport on _DatabaseScreenStateBase {
       final content = await File(picked.files.single.path!).readAsString();
       // Entire file validated before any database mutation, including in overwrite mode.
       final activities = ActivityBackupCodec.decode(content);
+      final raw=jsonDecode(content);
+      final descriptions=<String,String>{};
+      if(raw is Map && raw['categoryDescriptions'] is Map){
+        for(final entry in (raw['categoryDescriptions'] as Map).entries){
+          if(entry.key is! String || entry.value is! String) throw const FormatException('Descrizione categoria non valida.');
+          descriptions[entry.key as String]=entry.value as String;
+        }
+      }
       final db = DatabaseHelper.instance;
       final previous = overwrite && !AlarmService.instance.isAndroid ? await db.getAllScadenze(includeTrash: true) : <Scadenza>[];
       count = await db.restoreActivitiesFromBackup(activities, replaceExisting: overwrite);
       committed = true;
+      for(final entry in descriptions.entries){await db.setCategoryDescription(entry.key,entry.value);}
       for (final activity in previous) {
         if (activity.id != null) await AlarmService.instance.cancelAlarmForScadenza(activity.id!);
       }

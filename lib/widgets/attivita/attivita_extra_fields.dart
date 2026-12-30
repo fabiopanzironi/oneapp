@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../utils/attivita_form_utils.dart';
 import '../../app/app_colors.dart';
 import 'attivita_accordion.dart';
+import 'activity_notes_field.dart';
 
 List<Widget> buildAttivitaExtraFields({
   required bool amountOpen,
@@ -24,6 +26,7 @@ List<Widget> buildAttivitaExtraFields({
                 children: [
                   TextFormField(
                     controller: amountController,
+                    validator:(v)=>v!=null && v.trim().isNotEmpty && parseAttivitaImporto(v)==null?'Inserisci un importo valido':null,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: InputDecoration(
                       labelText: amountLabel,
@@ -47,27 +50,10 @@ List<Widget> buildAttivitaExtraFields({
               title: 'Note',
               isOpen: notesOpen,
               onToggle: onNotesToggle,
-              child: TextFormField(
+              child: ActivityNotesField(
                 controller: notesController,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText: 'Aggiungi note o dettagli aggiuntivi (opzionale)...',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: showNotesMicrophone ? Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: FilledButton(
-                      onPressed: onNotesMicrophone,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF1565C0),
-                        foregroundColor: Colors.white,
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(42, 42),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: const Tooltip(message: 'Detta le note', child: Icon(Icons.mic_none)),
-                    ),
-                  ) : null,
-                ),
+                showMicrophone: showNotesMicrophone,
+                onMicrophone: onNotesMicrophone,
               ),
             ),
   ];

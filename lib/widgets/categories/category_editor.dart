@@ -34,6 +34,9 @@ mixin _CategoryEditor on _CategoryDialogsBase {
   }) async {
     final isEdit = existingName != null && existingName.trim().isNotEmpty;
     final ctrl = TextEditingController(text: existingName ?? '');
+    final description = isEdit ? await service.getDescription(existingName!) : '';
+    if (!context.mounted) { ctrl.dispose(); return; }
+    final descCtrl = TextEditingController(text: description);
     String? selectedIcon = existingIcon;
 
     final saved = await showDialog<String>(
@@ -57,6 +60,8 @@ mixin _CategoryEditor on _CategoryDialogsBase {
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Descrizione (facoltativa)', border: OutlineInputBorder())),
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(10),
@@ -150,6 +155,7 @@ mixin _CategoryEditor on _CategoryDialogsBase {
                     await service.addCategory(newName, iconPath: selectedIcon);
                   }
 
+                  await service.setDescription(newName, descCtrl.text);
                   if (ctx.mounted) Navigator.of(ctx).pop(newName);
                 },
                 child: const Text('Salva'),
@@ -160,6 +166,8 @@ mixin _CategoryEditor on _CategoryDialogsBase {
       ),
     );
 
+    ctrl.dispose();
+    descCtrl.dispose();
     if (saved != null && saved.isNotEmpty && onSaved != null) {
       onSaved(saved);
     }

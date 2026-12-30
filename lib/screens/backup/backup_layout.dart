@@ -46,7 +46,7 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
       },
       child: Scaffold(
         backgroundColor: Colors.white,
-        appBar: OneAppTopHeader(
+        appBar: OneAppTopHeader(showSettings: false,
           onOpenDatabase: () {
             if (!busy && Navigator.of(context).canPop()) {
               Navigator.of(context).pop(true);

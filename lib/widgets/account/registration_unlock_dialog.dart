@@ -2,15 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../app/app_colors.dart';
 import '../../services/registration/registration_service.dart';
+import '../common/oneapp_top_header.dart';
 
 Future<bool> showRegistrationUnlockDialog(
   BuildContext context, {
   bool milestone = false,
+  bool asPage = false,
 }) async {
   final service = RegistrationService.instance;
   await service.load();
   if (service.isRegistered) return true;
   if (!context.mounted) return false;
+  if (asPage) {
+    return await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => _RegistrationUnlockDialog(milestone: milestone, asPage: true),
+    )) == true;
+  }
   return await showDialog<bool>(
     context: context,
     barrierDismissible: false,
@@ -37,7 +44,8 @@ Future<void> showThreeMonthMilestoneDialog(BuildContext context) async {
 }
 
 class _RegistrationUnlockDialog extends StatefulWidget {
-  const _RegistrationUnlockDialog({required this.milestone});
+  const _RegistrationUnlockDialog({required this.milestone, this.asPage = false});
+  final bool asPage;
   final bool milestone;
 
   @override
@@ -135,20 +143,15 @@ class _RegistrationUnlockDialogState extends State<_RegistrationUnlockDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: !_loading,
-      child: AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(
+    final title = Text(
           !_accepted
               ? 'Registrati ad Ainapp'
               : (_codeSent ? 'Verifica la tua email' : 'Crea il tuo account'),
           style: const TextStyle(
             fontSize: 18, fontWeight: FontWeight.bold, color: kAppPrimary,
           ),
-        ),
-        content: SingleChildScrollView(
+        );
+    final content = SingleChildScrollView(
           child: Form(
             key: _formKey,
             child: Column(
@@ -229,8 +232,8 @@ class _RegistrationUnlockDialogState extends State<_RegistrationUnlockDialog> {
               ],
             ),
           ),
-        ),
-        actions: [
+        );
+    final actions = <Widget>[
           TextButton(
             onPressed: _loading ? null : () => Navigator.of(context).pop(false),
             child: const Text('Più tardi'),
@@ -241,7 +244,22 @@ class _RegistrationUnlockDialogState extends State<_RegistrationUnlockDialog> {
                 : (_codeSent ? _verify : _sendCode)),
             child: Text(!_accepted ? 'Registrati' : (_codeSent ? 'Conferma codice' : 'Invia codice')),
           ),
-        ],
+        ];
+    return PopScope(
+      canPop: !_loading,
+      child: widget.asPage ? Scaffold(
+        appBar: OneAppTopHeader(titleText: 'Account', showSettings: false),
+        body: SafeArea(child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            title, const SizedBox(height: 12), Expanded(child: content),
+            ...actions,
+          ]),
+        )),
+      ) : AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: title, content: content, actions: actions,
       ),
     );
   }

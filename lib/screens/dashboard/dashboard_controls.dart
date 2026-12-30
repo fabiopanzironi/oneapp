@@ -7,7 +7,7 @@ mixin _DashboardControls on _DashboardStateBase {
       controller: _ricercaCtrl,
       autofocus: true,
       decoration: InputDecoration(
-        hintText: 'Cerca in descrizione o note...',
+        hintText: 'Cerca titolo, categoria, riferimento o note...',
         prefixIcon: const Icon(Icons.search, color: kAppPrimary),
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,

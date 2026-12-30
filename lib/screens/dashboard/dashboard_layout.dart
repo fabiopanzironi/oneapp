@@ -31,14 +31,13 @@ mixin _DashboardLayout on _DashboardStateBase {
     final viewingTrash = _filtroStato == FiltroStatoReminder.eliminate;
     final filteredRaw =
         (viewingTrash ? _deletedActivities : _scadenze).where((s) {
+          if (!_corrispondeCategoria(s)) return false;
           if (viewingTrash) return _corrispondeRicerca(s);
-          if (_filtroCategoria != 'Tutte' && s.categoria != _filtroCategoria) {
-            return false;
-          }
           if (!_corrispondeRicerca(s)) {
             return false;
           }
 
+          if (_ricercaAperta && _testoRicerca.trim().isNotEmpty) return true;
           if (s.eseguita) {
             return _filtroStato == FiltroStatoReminder.eseguite ||
                 _mostraEseguite;
@@ -59,31 +58,17 @@ mixin _DashboardLayout on _DashboardStateBase {
     final filtrate = viewingTrash ? (filteredRaw..sort((a,b) => b.deletedAt!.compareTo(a.deletedAt!))) : _dashboardOrdered(filteredRaw);
 
     final headerItems = <Widget>[
-      if (AlarmService.instance.isAndroid)
-        ValueListenableBuilder<String?>(
-          valueListenable: AlarmService.instance.androidError,
-          builder: (context, error, _) {
-            final missing = _androidAlertStatus.values.any((v) => !v);
-            if (!missing && error == null) return const SizedBox.shrink();
-            return Card(
-              color: const Color(0xFFFFF3E0),
-              child: ListTile(
-                leading: const Icon(Icons.warning_amber_rounded),
-                title: const Text('Verifica notifiche e sveglie Android'),
-                subtitle: Text(
-                  error ?? 'Abilita i permessi necessari per ricevere tutti gli avvisi.',
-                ),
-                trailing: const Icon(Icons.settings),
-                onTap: _apriDialogImpostazioniAvvisi,
-              ),
-            );
-          },
-        ),
       if (_ricercaAperta) ...[
         _buildCampoRicercaTop(),
+        if (!viewingTrash && _scadenze.any((s) => s.importo != null && s.importo!.isFinite && s.importo! >= 0 && _corrispondeCategoria(s) && _corrispondeRicerca(s)))
+          OutlinedButton.icon(icon:const Icon(Icons.assessment_outlined),label:Text('Report risultati (${_scadenze.where((s)=>s.importo!=null && s.importo!.isFinite && s.importo!>=0 && _corrispondeCategoria(s) && _corrispondeRicerca(s)).length})'),
+            onPressed:() async {
+              await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>ActivityReport(query:_testoRicerca, dashboardCategories: Set<String>.of(_filtroCategorie))));
+              if(mounted) await _loadData();
+            }),
         const SizedBox(height: 12),
       ],
-      if (!viewingTrash && gruppiMultipli.isNotEmpty) ...[
+      if (!viewingTrash && _allertaMultiplaAvvio && gruppiMultipli.isNotEmpty) ...[
         _buildMultiAlarmDashboardBanner(gruppiMultipli),
         const SizedBox(height: 12),
       ],
@@ -169,7 +154,7 @@ mixin _DashboardLayout on _DashboardStateBase {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _deletedActivities.isEmpty ? 'Il cestino è vuoto' : 'Nessuna attività eliminata corrisponde alla ricerca',
+                        _deletedActivities.isEmpty ? 'Il cestino è vuoto' : 'Nessuna attività eliminata corrisponde ai filtri',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 16,
@@ -209,7 +194,7 @@ mixin _DashboardLayout on _DashboardStateBase {
                       const SizedBox(height: 4),
                       Text(
                         _ricercaAperta && _testoRicerca.trim().isNotEmpty
-                            ? 'Nessun risultato per "${_testoRicerca.trim()}" tra descrizione e note.'
+                            ? 'Nessun risultato per "${_testoRicerca.trim()}" tra titolo, categoria, riferimento e note.'
                             : (eseguiteList.isNotEmpty && !_mostraEseguite
                                   ? 'Le attività eseguite (${eseguiteList.length}) sono nascoste di default. Usa il filtro "Eseguite" per vederle.'
                                   : 'Tocca "Nuova Scadenza" in basso per inserire un promemoria.'),
@@ -227,6 +212,20 @@ mixin _DashboardLayout on _DashboardStateBase {
         enableCardToggle: false,
         actions: [
           IconButton(
+            tooltip: _filtroCategorie.isEmpty
+                ? 'Filtra per categoria'
+                : 'Filtra per categoria (${_filtroCategorie.length} selezionate)',
+            onPressed: _apriFiltroCategorie,
+            icon: Badge(
+              isLabelVisible: _filtroCategorie.isNotEmpty,
+              label: Text('${_filtroCategorie.length}'),
+              child: Icon(
+                _filtroCategorie.isEmpty ? Icons.filter_alt_outlined : Icons.filter_alt,
+                color: kAppPrimary,
+              ),
+            ),
+          ),
+          IconButton(
             icon: Icon(_ricercaAperta ? Icons.search_off : Icons.search),
             tooltip: 'Cerca attività',
             onPressed: _ricercaAperta ? _chiudiRicerca : _attivaRicerca,
@@ -234,29 +233,23 @@ mixin _DashboardLayout on _DashboardStateBase {
           Stack(
             alignment: Alignment.center,
             children: [
-              IconButton(
-                icon: Icon(
-                  scaduteList.isNotEmpty
-                      ? Icons.notifications_active
-                      : Icons.notifications_outlined,
+              Semantics(
+                button:true,label:'Notifiche e sveglie. Tieni premuto per disattivare quelle scadute.',
+                child:InkResponse(
+                  onTap:_openNotificationHistory,
+                  onLongPress:_offerDisableExpiredAlarms,
+                  radius:24,
+                  child:SizedBox(width:48,height:48,child:Center(child:Icon(
+                    _unread>0?Icons.notifications_active:Icons.notifications_outlined,
+                    color:kAppPrimary,
+                  ))),
                 ),
-                tooltip: 'Alert e sveglie attive',
-                onPressed: () {
-                  if (gruppiSveglieOggi.isNotEmpty) {
-                    _apriDialogDettaglioSveglieMultiple(gruppiSveglieOggi);
-                  } else {
-                    setState(() {
-                      _filtroStato = FiltroStatoReminder.scadute;
-                      _mostraEseguite = false;
-                    });
-                  }
-                },
               ),
-              if (scaduteList.isNotEmpty)
+              if (_unread > 0)
                 Positioned(
                   right: 6,
                   top: 6,
-                  child: Container(
+                  child: IgnorePointer(child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 5,
                       vertical: 1,
@@ -266,78 +259,16 @@ mixin _DashboardLayout on _DashboardStateBase {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
-                      '${scaduteList.length}',
+                      '$_unread',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
+                  )),
                 ),
             ],
-          ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Impostazioni',
-            onSelected: (value) async {
-              if (value == 'database') {
-                widget.onOpenSync();
-              } else if (value == 'impostazioni_avvisi') {
-                await _apriImpostazioni();
-              } else if (value == 'categorie') {
-                if (widget.onOpenCategories != null) { widget.onOpenCategories!(); } else { await CategoryService.instance.showManageCategoriesDialog(context); if (mounted) await _loadData(); }
-              } else if (value == 'account') {
-                final updated = await showAccountSettingsDialog(context);
-                if (!mounted || !context.mounted) return;
-                if (updated) {
-                  setState(() {});
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Account aggiornato.')),
-                  );
-                }
-              } else if (value == 'registrazione') {
-                widget.onOpenRegistration();
-              }
-            },
-            itemBuilder: (_) {
-              final registrato = RegistrationService.instance.isRegistered;
-              return [
-                const PopupMenuItem<String>(
-                  value: 'database',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.storage, color: kAppPrimary),
-                    title: Text('Backup e Restore'),
-                  ),
-                ),
-                const PopupMenuItem<String>(
-                  value: 'impostazioni_avvisi',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.settings_outlined, color: kAppPrimary),
-                    title: Text('Impostazioni'),
-                  ),
-                ),
-                const PopupMenuItem<String>(value: 'categorie', child: ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: Icon(Icons.folder_outlined, color: kAppPrimary), title: Text('Categorie'))),
-                PopupMenuItem<String>(
-                  value: 'account',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
-                      Icons.manage_accounts,
-                      color: kAppPrimary,
-                    ),
-                    title: Text(
-                      registrato ? 'Account (attivo)' : 'Account / Registrati',
-                    ),
-                  ),
-                ),
-              ];
-            },
           ),
         ],
       ),

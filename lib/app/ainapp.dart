@@ -1,6 +1,8 @@
 import 'dart:async';
+import '../services/activities/incoming_share.dart';
 import 'package:flutter/material.dart';
 import '../screens/home/home_shell.dart';
+import '../screens/settings/settings_screen.dart';
 import '../services/notifications/alarm_service.dart';
 import '../widgets/notifications/android_permissions_dialog.dart';
 import '../widgets/notifications/activity_alarm_dialog.dart';
@@ -16,6 +18,14 @@ class Ainapp extends StatefulWidget {
 class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
   Timer? _alarmPoll;
+  // L'unico splash è quello nativo di Android.
+  Future<void> _onReady() async {
+    await _checkAlarms();
+    if (!mounted) return;
+    if (IncomingShare.supported) await IncomingShare.drain(_navigatorKey);
+    if (mounted) await _checkPermissions();
+  }
+
   bool _dialogOpen = false;
   bool _checking = false;
   bool _checkingPermissions = false;
@@ -28,6 +38,7 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
     }
     _checkingPermissions = true;
     try {
+      if(await permissionsPromptAcknowledged()) return;
       final status = await AlarmService.instance.androidStatus();
       if (!mounted || androidAlertsReady(status) || _permissionPromptOffered ||
           _dialogOpen || androidPermissionsDialogVisible) {
@@ -42,6 +53,7 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
       }
       _permissionPromptOffered = true;
       await showAndroidAlertPermissionsDialog(ctx, initialStatus: status);
+      await acknowledgePermissionsPrompt();
       await AlarmService.instance.syncAllAlarmsFromDb();
     } finally {
       _checkingPermissions = false;
@@ -52,7 +64,6 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
     if (!AlarmService.instance.isAndroid) return;
     _alarmPoll?.cancel();
     _alarmPoll = Timer.periodic(const Duration(seconds: 1), (_) => _checkAlarms());
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkAlarms());
   }
 
   Future<void> _checkAlarms() async {
@@ -107,12 +118,18 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _startAlarmPolling();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkPermissions());
+    if(IncomingShare.supported){
+      IncomingShare.channel.setMethodCallHandler((call) async {if (call.method == 'available' && mounted) await IncomingShare.drain(_navigatorKey);});
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_onReady());
+    });
   }
 
   @override
   void dispose() {
     _alarmPoll?.cancel();
+    if(IncomingShare.supported) IncomingShare.channel.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -121,7 +138,7 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _startAlarmPolling();
-      _checkPermissions();
+      unawaited(_onReady());
       AlarmService.instance.syncAllAlarmsFromDb();
     } else {
       _alarmPoll?.cancel();
@@ -152,6 +169,7 @@ class _AinappState extends State<Ainapp> with WidgetsBindingObserver {
           foregroundColor: Colors.white,
         ),
       ),
+      routes: {'/settings': (_) => const SettingsScreen()},
       home: const HomeShell(),
     );
   }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../app/app_colors.dart';
 import '../../services/categories/category_service.dart';
+import '../../services/database/database_helper.dart';
 import '../../services/notifications/alarm_service.dart';
 import '../../services/registration/registration_service.dart';
 import '../../services/updates/update_prompt_service.dart';
@@ -11,6 +11,8 @@ import '../calendario/calendario_screen.dart';
 import '../cards/cards_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../backup/sync_lan_screen.dart';
+import '../measurements/measurement_screen.dart';
+import 'section_navigation.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -29,6 +31,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NavigationSettings.instance.config.addListener(_onNavigationChanged);
+    DatabaseHelper.instance.dbChangeNotifier.addListener(_onDatabaseChanged);
     NavigationSettings.instance.load().catchError((Object _) {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _checkUpdateUnlessAlarm();
@@ -47,6 +50,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     await UpdatePromptService.instance.checkAndShowIfAvailable(context);
   }
 
+  void _onDatabaseChanged() { if(mounted) _dbRefreshNotifier.value++; }
+
   void _onNavigationChanged() {
     if (!mounted) return;
     setState(() {
@@ -57,6 +62,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    DatabaseHelper.instance.dbChangeNotifier.removeListener(_onDatabaseChanged);
     NavigationSettings.instance.config.removeListener(_onNavigationChanged);
     _dbRefreshNotifier.dispose();
     super.dispose();
@@ -100,19 +106,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final visible = NavigationSettings.instance.config.value.visible;
+    final config = NavigationSettings.instance.config.value;
     final page = switch (_selected) {
       AppSection.dashboard => DashboardScreen(key: const ValueKey('dash_page'), onOpenSync: _openDatabase, onOpenRegistration: _openRegistration, onOpenCategories: _openCategorie, refreshNotifier: _dbRefreshNotifier),
       AppSection.calendario => CalendarioScreen(key: const ValueKey('cal_page'), onOpenDatabase: _openDatabase, refreshNotifier: _dbRefreshNotifier),
       AppSection.tasklist => const TasklistScreen(key: ValueKey('task_page')),
       AppSection.card => const CardsScreen(key: ValueKey('cards_page')),
+      AppSection.documenti => const CardsScreen(key: ValueKey('documents_page'), documents: true),
+      AppSection.misurazioni => const MeasurementsScreen(key: ValueKey('measurements_page')),
     };
     return Scaffold(
       body: page,
-      bottomNavigationBar: visible.length == 1 ? Material(color: Colors.white, child: SafeArea(top:false, child: SizedBox(height: 72, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Container(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4), decoration: BoxDecoration(color: kAppAccentSoft, borderRadius: BorderRadius.circular(20)), child: const Icon(Icons.dashboard_outlined)), const Text('Dashboard', style: TextStyle(fontSize:12))])))) : NavigationBar(
-        selectedIndex: visible.indexOf(_selected), indicatorColor: kAppAccentSoft, backgroundColor: Colors.white,
-        onDestinationSelected: (index) => setState(() => _selected = visible[index]),
-        destinations: [for (final section in visible) NavigationDestination(icon: Icon(section.icon), label: section.label)],
+      bottomNavigationBar: SectionNavigation(
+        config: config, selected: _selected,
+        onSelected: (section) { if (mounted) setState(() => _selected = section); },
       ),
     );
   }

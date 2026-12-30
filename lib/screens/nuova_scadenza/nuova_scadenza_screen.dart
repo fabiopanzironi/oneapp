@@ -32,6 +32,8 @@ import '../../services/attachments/allegato_attivita_helper.dart';
 import '../../services/categories/category_service.dart';
 import '../../services/database/database_helper.dart';
 import '../../widgets/common/oneapp_top_header.dart';
+import '../../widgets/common/compact_confirmation.dart';
+import '../../widgets/attivita/activity_reference.dart';
 
 part 'new_activity_layout.dart';
 part 'new_activity_persistence.dart';
@@ -52,7 +54,9 @@ class _OccorrenzaOption {
 }
 
 class NuovaScadenzaScreen extends StatefulWidget {
-  const NuovaScadenzaScreen({super.key});
+  final String? sharedText;
+  final List<String> sharedAttachments;
+  const NuovaScadenzaScreen({super.key,this.sharedText,this.sharedAttachments=const []});
 
   @override
   State<NuovaScadenzaScreen> createState() => _NuovaScadenzaScreenState();
@@ -69,6 +73,7 @@ const List<_OccorrenzaOption> _occorrenzaOptions = [
 
 abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _referenceCtrl = TextEditingController();
   final _titoloCtrl = TextEditingController();
   final _importoCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
@@ -107,6 +112,14 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
     final now = DateTime.now();
     // Domani nel calendario locale, anche nei cambi di ora legale e di mese.
     _dataScadenza = DateTime(now.year, now.month, now.day + 1);
+    final shared=widget.sharedText?.trim()??'';
+    if(shared.isNotEmpty) {
+      _noteCtrl.text=shared; _noteAperte=true;
+      final first=shared.split('\n').first.trim();
+      _titoloCtrl.text=first.length>80?first.substring(0,80):first;
+    }
+    _allegatiPaths.addAll(widget.sharedAttachments.take(AllegatoAttivitaHelper.maxAllegati));
+    _allegatiAperti=_allegatiPaths.isNotEmpty;
     _loadCategories();
     unawaited(_loadAdvanceDefault());
   }
@@ -193,6 +206,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
         if (!mounted) return;
         setState(() {
           _categorie = cats;
+          if(_categoria != null && !cats.contains(_categoria)) _categoria=CategoryService.instance.resolveRenamed(_categoria!);
           if (_categoria != null && !cats.contains(_categoria)) {
             _categoria = cats.isNotEmpty ? cats.first : null;
             _categoriaSceltaUtente = false;
@@ -259,6 +273,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
     _importoCtrl.dispose();
     _noteCtrl.dispose();
     _mapsCtrl.dispose();
+    _referenceCtrl.dispose();
     super.dispose();
   }
 

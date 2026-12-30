@@ -10,7 +10,7 @@ mixin _CardImageActions on _CardsStateBase {
     final fileName = p.basename(rawPath);
     if (fileName.isEmpty) return null;
     final appDir = await getApplicationDocumentsDirectory();
-    final candidate = File(p.join(appDir.path, 'cards_ritagliate', fileName));
+    final candidate = File(p.join(appDir.path, _documents ? 'documenti' : 'cards_ritagliate', fileName));
     if (await candidate.exists()) return candidate;
     return null;
   }
@@ -24,12 +24,11 @@ mixin _CardImageActions on _CardsStateBase {
     if (!kIsWeb && mounted) {
       final croppedPath = await Navigator.of(context).push<String>(
         MaterialPageRoute(
-          builder: (_) => CardCropDialog(imageFile: File(img.path)),
+          builder: (_) => CardCropDialog(imageFile: File(img.path), documentMode: _documents),
         ),
       );
-      if (croppedPath != null && croppedPath.isNotEmpty) {
-        finalPath = croppedPath;
-      }
+      if (croppedPath == null || croppedPath.isEmpty) return;
+      finalPath = croppedPath;
     }
 
     if (!kIsWeb) {
@@ -37,9 +36,11 @@ mixin _CardImageActions on _CardsStateBase {
       imageCache.clearLiveImages();
     }
 
-    await DatabaseHelper.instance.updateCard(
-      card.copyWith(imagePath: finalPath),
+    final count = await DatabaseHelper.instance.updateCard(
+      card.replaceAttachment(card.imagePath, finalPath), documents: _documents,
     );
+    if (_documents && count == 1) await _deleteUnusedManagedFiles([if (card.imagePath != null) card.imagePath!]);
+    if (_documents && count == 0) await _deleteUnusedManagedFiles([finalPath]);
     await _loadCards();
   }
 
@@ -56,6 +57,7 @@ mixin _CardImageActions on _CardsStateBase {
       return;
     }
 
+    if (_isPdf(card.imagePath)) return;
     if (card.imagePath == null || card.imagePath!.trim().isEmpty) {
       _mostraOpzioniImmagine(card);
       return;
@@ -77,7 +79,7 @@ mixin _CardImageActions on _CardsStateBase {
     if (!mounted) return;
     final croppedPath = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => CardCropDialog(imageFile: file),
+        builder: (_) => CardCropDialog(imageFile: file, documentMode: _documents),
       ),
     );
     if (croppedPath == null || croppedPath.isEmpty) return;
@@ -86,9 +88,11 @@ mixin _CardImageActions on _CardsStateBase {
     imageCache.clearLiveImages();
 
     if (card.id != null) {
-      await DatabaseHelper.instance.updateCard(
-        card.copyWith(imagePath: croppedPath),
+      final count = await DatabaseHelper.instance.updateCard(
+        card.replaceAttachment(card.imagePath, croppedPath), documents: _documents,
       );
+      if (_documents && count == 1) await _deleteUnusedManagedFiles([if (card.imagePath != null) card.imagePath!]);
+      if (_documents && count == 0) await _deleteUnusedManagedFiles([croppedPath]);
       await _loadCards();
     }
   }
@@ -101,7 +105,7 @@ mixin _CardImageActions on _CardsStateBase {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (!kIsWeb && card.imagePath != null && card.imagePath!.isNotEmpty)
+            if (!kIsWeb && card.imagePath != null && card.imagePath!.isNotEmpty && !_isPdf(card.imagePath))
               ListTile(
                 leading: const Icon(Icons.crop, color: kAppPrimary),
                 title: const Text('Ritaglia immagine attuale'),

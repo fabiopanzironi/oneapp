@@ -36,6 +36,10 @@ public final class AinappAlertsPlugin implements FlutterPlugin {
                             throw new IllegalArgumentException("Expected a boolean");
                         Alerts.setDetailsOnLockscreen(c, (Boolean) call.arguments);
                         result.success(null); break;
+                    case "getDuration": result.success(Alerts.durationSeconds(c)); break;
+                    case "setDuration": Alerts.setDurationSeconds(c, ((Number)call.arguments).intValue()); result.success(null); break;
+                    case "history": result.success(Alerts.readHistory(c).toString()); break;
+                    case "markSeen": Alerts.markSeen(c,new JSONArray((String)call.arguments)); result.success(null); break;
                     case "status":
                         Map<String, Boolean> status = new HashMap<>();
                         NotificationManager nm = c.getSystemService(NotificationManager.class);

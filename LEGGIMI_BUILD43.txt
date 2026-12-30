@@ -1,0 +1,17 @@
+AINAPP — BUILD 43 — 26.12.30.03 (versionCode 26123003)
+Aggiornamento cumulativo Build 41 + 42 + 43.
+
+Corretto l'errore di compilazione riportato in Build 42:
+lib/screens/measurements/measurement_chart.dart
+Error: Member not found: 'ltr'.
+
+L'import della libreria intl viene limitato a DateFormat,
+evitando che la sua classe TextDirection nasconda quella Flutter.
+Nessun cambiamento grafico o ai dati. Schema SQLite invariato (16).
+I warning Gradle, Kotlin e dipendenze non sono la causa di questo errore.
+
+Estrarre nella root del progetto, sovrascrivendo i file corrispondenti.
+Conservare asset, modelli vocali, chiavi di firma e dati esistenti.
+Non disinstallare Ainapp.
+Eseguire flutter run --release.
+La compilazione Flutter non è disponibile nell'ambiente di preparazione.

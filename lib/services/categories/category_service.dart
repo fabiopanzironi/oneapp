@@ -20,6 +20,13 @@ class CategoryService {
   CategoryService._();
   static final CategoryService instance = CategoryService._();
 
+  final Map<String,String> _renamed = {};
+  String resolveRenamed(String oldName) {
+    var result=oldName;final seen=<String>{};
+    while(seen.add(result.toLowerCase()) && _renamed.containsKey(result.toLowerCase())) {result=_renamed[result.toLowerCase()]!;}
+    return result;
+  }
+
   static const String _prefsKey = 'oneapp_custom_categories_v1';
   static const String _iconPrefix = 'oneapp_cat_icon_';
 
@@ -117,6 +124,9 @@ class CategoryService {
     return true;
   }
 
+  Future<String> getDescription(String name) => DatabaseHelper.instance.getCategoryDescription(name);
+  Future<void> setDescription(String name, String description) => DatabaseHelper.instance.setCategoryDescription(name, description);
+
   Future<bool> updateCategory(
     String oldName,
     String rawNewName, {
@@ -128,12 +138,13 @@ class CategoryService {
     if (oldClean.isEmpty || newClean.isEmpty) return false;
 
     final current = await getCategories();
-    if (oldClean.toLowerCase() != newClean.toLowerCase()) {
-      final dup = current.any((c) => c.toLowerCase() == newClean.toLowerCase());
+    if (oldClean != newClean) {
+      final dup = current.any((c) => c.toLowerCase() != oldClean.toLowerCase() && c.toLowerCase() == newClean.toLowerCase());
       if (dup) return false;
 
       final dbOk = await DatabaseHelper.instance.renameCategoriaDb(oldClean, newClean);
       if (!dbOk) return false;
+      _renamed[oldClean.toLowerCase()] = newClean;
 
       final idx = current.indexWhere((c) => c.toLowerCase() == oldClean.toLowerCase());
       if (idx >= 0) {
@@ -214,8 +225,8 @@ class CategoryService {
     return PresetRemoveResult(blocked: false, blockedBy: const <String>[], removedCount: removed);
   }
 
-  Future<void> showManageCategoriesDialog(BuildContext context, {VoidCallback? onChanged}) =>
-      _dialogs.showManageCategoriesDialog(context, onChanged: onChanged);
+  Future<void> showManageCategoriesDialog(BuildContext context, {VoidCallback? onChanged, bool asPage = false}) =>
+      _dialogs.showManageCategoriesDialog(context, onChanged: onChanged, asPage: asPage);
 
   Future<void> showCategoryDetailDialog(BuildContext context, {required String categoryName, required int associatedCount, VoidCallback? onChanged}) =>
       _dialogs.showCategoryDetailDialog(context, categoryName: categoryName, associatedCount: associatedCount, onChanged: onChanged);

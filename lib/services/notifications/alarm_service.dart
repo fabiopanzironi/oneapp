@@ -138,6 +138,22 @@ class AlarmService {
     await _native.invokeMethod<void>('dismiss', jsonEncode(ids));
   }
 
+  Future<int> getDurationSeconds() async {
+    if(isAndroid) return (await _native.invokeMethod<int>('getDuration') ?? 3).clamp(3,30).toInt();
+    return 3;
+  }
+  Future<void> setDurationSeconds(int seconds) async {
+    if(isAndroid) await _native.invokeMethod<void>('setDuration', seconds.clamp(3,30).toInt());
+  }
+  Future<List<Map<String,dynamic>>> notificationHistory() async {
+    if(!isAndroid)return [];
+    final raw=await _native.invokeMethod<String>('history');
+    return (jsonDecode(raw??'[]') as List).map((e)=>Map<String,dynamic>.from(e as Map)).toList();
+  }
+  Future<void> markNotificationsSeen(List<String> keys) async {
+    if(isAndroid)await _native.invokeMethod<void>('markSeen',jsonEncode(keys));
+  }
+
   Future<bool> getAndroidLockscreenAlarmDetails() async {
     if (!isAndroid) return true;
     return await _native.invokeMethod<bool>('getLockscreenDetails') ?? true;

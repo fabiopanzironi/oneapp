@@ -5,6 +5,7 @@ mixin _CategoryManagement on _CategoryDialogsBase {
   Future<void> showManageCategoriesDialog(
     BuildContext context, {
     VoidCallback? onChanged,
+    bool asPage = false,
   }) async {
     const navyPrimary = Color(0xFF0A397A);
     const softSlate = Color(0xFFE6ECF4);
@@ -78,14 +79,7 @@ mixin _CategoryManagement on _CategoryDialogsBase {
       );
     }
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => StatefulBuilder(
+    Widget content(BuildContext ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           return FutureBuilder<List<String>>(
             future: service.getCategories(),
@@ -101,7 +95,7 @@ mixin _CategoryManagement on _CategoryDialogsBase {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(
+                      if (!asPage) Center(
                         child: Container(
                           width: 44,
                           height: 4,
@@ -112,7 +106,7 @@ mixin _CategoryManagement on _CategoryDialogsBase {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Row(
+                      if (!asPage) Row(
                         children: [
                           const Expanded(
                             child: Text(
@@ -241,7 +235,19 @@ mixin _CategoryManagement on _CategoryDialogsBase {
             },
           );
         },
-      ),
-    );
+      );
+    if (asPage) {
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (ctx) =>
+        Scaffold(
+          appBar: const OneAppTopHeader(titleText: 'Categorie', showSettings: false),
+          body: SingleChildScrollView(child: content(ctx)),
+        )));
+    } else {
+      await showModalBottomSheet<void>(
+        context: context, isScrollControlled: true, backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        builder: content,
+      );
+    }
   }
 }

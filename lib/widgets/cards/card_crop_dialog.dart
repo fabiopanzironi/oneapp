@@ -8,8 +8,9 @@ import 'package:path_provider/path_provider.dart';
 
 class CardCropDialog extends StatefulWidget {
   final File imageFile;
+  final bool documentMode;
 
-  const CardCropDialog({super.key, required this.imageFile});
+  const CardCropDialog({super.key, required this.imageFile, this.documentMode = false});
 
   @override
   State<CardCropDialog> createState() => _CardCropDialogState();
@@ -19,6 +20,14 @@ class _CardCropDialogState extends State<CardCropDialog> {
   final TransformationController _ctrl = TransformationController();
   final GlobalKey _cropViewportKey = GlobalKey();
   bool _saving = false;
+  int _quarterTurns = 0;
+  bool _portrait = true;
+
+  void _rotateCard() {
+    if (_saving) return;
+    setState(() => _quarterTurns = (_quarterTurns + 1) % 4);
+    _ctrl.value = Matrix4.identity();
+  }
 
   @override
   void dispose() {
@@ -68,7 +77,7 @@ class _CardCropDialogState extends State<CardCropDialog> {
       }
 
       final appDir = await getApplicationDocumentsDirectory();
-      final cropDir = Directory(p.join(appDir.path, 'cards_ritagliate'));
+      final cropDir = Directory(p.join(appDir.path, widget.documentMode ? 'documenti' : 'cards_ritagliate'));
       if (!await cropDir.exists()) {
         await cropDir.create(recursive: true);
       }
@@ -104,7 +113,7 @@ class _CardCropDialogState extends State<CardCropDialog> {
         appBar: AppBar(
           backgroundColor: Colors.black,
           foregroundColor: Colors.white,
-          title: const Text('Ritaglia Card'),
+          title: Text(widget.documentMode ? 'Ritaglia Documento' : 'Ritaglia Card'),
           actions: [
             TextButton(
               onPressed: _saving ? null : _salvaRitaglio,
@@ -133,14 +142,14 @@ class _CardCropDialogState extends State<CardCropDialog> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Text(
-                  'Trascina e pizzica per inquadrare la card nel riquadro',
+                Text(
+                  widget.documentMode ? 'Trascina e pizzica per inquadrare il documento' : 'Trascina e pizzica per inquadrare la card nel riquadro',
                   style: TextStyle(color: Colors.white70, fontSize: 13),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
-                AspectRatio(
-                  aspectRatio: 1.586,
+                Flexible(child: AspectRatio(
+                  aspectRatio: widget.documentMode ? (_portrait ? 0.707 : 1.414) : 1.586,
                   child: Container(
                     decoration: BoxDecoration(
                       border: Border.all(color: const Color(0xFFF5B800), width: 2.5),
@@ -158,10 +167,13 @@ class _CardCropDialogState extends State<CardCropDialog> {
                             maxScale: 5.0,
                             boundaryMargin: const EdgeInsets.all(120),
                             child: Center(
-                              child: Image.file(
-                                widget.imageFile,
-                                fit: BoxFit.contain,
-                                filterQuality: FilterQuality.high,
+                              child: RotatedBox(
+                                quarterTurns: _quarterTurns,
+                                child: Image.file(
+                                  widget.imageFile,
+                                  fit: BoxFit.contain,
+                                  filterQuality: FilterQuality.high,
+                                ),
                               ),
                             ),
                           ),
@@ -169,15 +181,41 @@ class _CardCropDialogState extends State<CardCropDialog> {
                       ),
                     ),
                   ),
-                ),
+                )),
                 const SizedBox(height: 16),
-                TextButton.icon(
-                  onPressed: () => _ctrl.value = Matrix4.identity(),
-                  icon: const Icon(Icons.refresh, color: Colors.white70),
-                  label: const Text(
-                    'Ripristina inquadratura',
-                    style: TextStyle(color: Colors.white70),
-                  ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : _rotateCard,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                      ),
+                      icon: const Icon(Icons.rotate_right),
+                      label: const Text('Ruota'),
+                    ),
+                    if (widget.documentMode)
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : () {
+                          setState(() => _portrait = !_portrait);
+                          _ctrl.value = Matrix4.identity();
+                        },
+                        icon: const Icon(Icons.aspect_ratio, color: Colors.white),
+                        label: Text(_portrait ? 'Orizzontale' : 'Verticale',
+                          style: const TextStyle(color: Colors.white)),
+                      ),
+                    TextButton.icon(
+                      onPressed: _saving ? null : () => _ctrl.value = Matrix4.identity(),
+                      icon: const Icon(Icons.refresh, color: Colors.white70),
+                      label: const Text(
+                        'Ripristina inquadratura',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -74,6 +74,9 @@ class ActivityBackupCodec {
       categoria: category == null || category.isEmpty ? 'Generale' : category,
       categoriaIconaPath: string(['categoria_icona_path','categoriaIconaPath']),
       importo: amount,
+      riferimento: string(['riferimento']),
+      importoPagato: amount == null ? null : _paymentAmount(get(['importo_pagato'])),
+      dataPagamento: amount == null ? null : _date(get(['data_pagamento'])),
       isEntrata: _bool(get(['is_entrata','isEntrata','entrata']), false),
       periodicita: string(['periodicita','ricorrenza','frequenza']) ?? 'Una tantum',
       dataScadenza: date,
@@ -94,6 +97,12 @@ class ActivityBackupCodec {
     );
   }
 
+  static double? _paymentAmount(Object? value) {
+    if (value == null) return null;
+    final n = double.tryParse(value.toString());
+    if (n == null || !n.isFinite || n < 0) throw const FormatException('Pagamento non valido.');
+    return n;
+  }
   static int _integer(Object? value, int fallback) {
     if (value == null) return fallback;
     if (value is int) return value;

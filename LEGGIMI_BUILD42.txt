@@ -1,0 +1,70 @@
+AINAPP — BUILD 42 — 26.12.30.02 (versionCode 26123002)
+Aggiornamento cumulativo Build 41 + Build 42, rispetto all'archivio
+flutter_src_20261230_1559.zip (26.12.29.08 / Build 40).
+
+NOVITÀ APPROVATE
+- Impostazioni (opzione 3): pagina autonoma con logo originale,
+  titolo Impostazioni, ricerca e gruppi azzurri. Ingranaggio in
+  alto a destra nell'intestazione condivisa. Le sezioni Sveglie
+  e avvisi, Impostazioni vocali, Funzionalità, Categorie,
+  Backup e ripristino e Account mantengono le operazioni esistenti;
+  la navigazione principale e le pagine di impostazioni sono a
+  schermo intero. I dialoghi di conferma e selezione restano tali.
+- Barra inferiore (opzione 3): fino a quattro sezioni, tutte
+  visibili; con cinque o sei, tre accessi diretti e Altro.
+  Dashboard resta fissa, Misurazioni rimane diretta se attiva,
+  e le altre funzioni seguono l'ordine impostato. Altro apre
+  una pagina con l'elenco delle sezioni rimanenti.
+  Default: Dashboard e Calendario; Misurazioni è opzionale.
+- Misurazioni: peso (kg), pressione (sistolica e diastolica),
+  battito (bpm), misure corporee (cm, nome personalizzabile),
+  temperatura (°C), misurazioni personalizzate (nome e unità).
+  Inserimento e modifica con data e orario, note manuali o
+  dettate con motore vocale Android offline già esistente,
+  massimo tre allegati, storico, filtri per periodo, grafico,
+  cancellazione previa conferma ed esportazione CSV.
+  Nomi/unità personalizzati distinti hanno grafici separati.
+- Migrazione SQLite dalla versione 15 alla 16: crea una tabella
+  separata per misurazioni e indice. Le attività, tasklist,
+  Card, Documenti e categorie non vengono cancellate.
+  Il precedente backup JSON resta dedicato alle attività.
+  Le misurazioni si esportano da Misurazioni in CSV; il CSV
+  non è un backup ripristinabile e non contiene i file allegati.
+  L'importazione di database SQLite esterni include la tabella
+  misurazioni se presente; conservare a parte gli allegati.
+  I dati salvati sono locali; nessuna nuova dipendenza online.
+- Conferma a tutta larghezza (opzione 1), fissa a fondo pagina
+  e non sovrapposta ai contenuti, anche con tastiera aperta.
+- Build 41 inclusa: tre righe note con scrollbar verticale,
+  microfono solo senza focus; ricerca documenti per descrizione
+  e note, pulsante X e riordino sospeso durante il filtro.
+  Durante la ricerca si vede anche il risultato delle note.
+- Refactoring mirato: pagine impostazioni, widget conferma,
+  barra inferiore, modello/repository misurazioni, storico,
+  grafico e form separati.
+
+INSTALLAZIONE
+1. Eseguire un backup del progetto e dei dati, inclusi gli allegati.
+2. Estrarre questo archivio nella root del progetto Flutter originale
+   (ad es. C:\Applications\Ainapp\flutter_app), sovrascrivendo
+   solo i file corrispondenti. Non rimuovere asset, modelli vocali,
+   chiavi/firma o altri sorgenti. Non disinstallare l'app.
+3. Eseguire:
+     flutter pub get
+     flutter analyze
+     flutter test
+     .\build_ainapp_compatta.ps1 -Install
+   Verificare che l'APK abbia versionCode 26123002 e la firma già usata.
+4. Attivare Misurazioni in Impostazioni > Funzionalità.
+5. Provare: creazione peso con decimali, quarto rigo note,
+   dettatura offline, tre allegati, storico, modifica/elimina,
+   impostazioni vocali e sveglie, Altro (tutte le funzioni attive).
+
+VERIFICHE
+Test Dart/Flutter di regressione inclusi per modello misurazioni,
+filtri, configurazione navigazione, ricerca impostazioni, Note e
+Conferma. Non eseguiti: Dart/Flutter e SDK Android non sono installati
+nell'ambiente. L'archivio sorgente ricevuto non include gli asset
+e il catalogo immagini preesistente: conservare quelli del progetto.
+Sono stati controllati integrità ZIP, import relativi e delimitatori
+sui file modificati e provata la migrazione SQL in SQLite.

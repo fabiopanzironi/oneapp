@@ -3,6 +3,7 @@ part of 'cards_screen.dart';
 mixin _CardImageWidgets on _CardsStateBase {
   @override
   Widget _buildFullResImage(String path, {BoxFit fit = BoxFit.contain, double? width, double? height}) {
+    if (_isPdf(path)) return const Icon(Icons.picture_as_pdf_outlined, size: 36, color: kAppPrimary);
     if (kIsWeb) {
       return Image.network(
         path,
@@ -21,6 +22,7 @@ mixin _CardImageWidgets on _CardsStateBase {
       height: height,
       fit: fit,
       filterQuality: FilterQuality.high,
+      cacheWidth: width == null ? null : (width * 3).round(),
       errorBuilder: (_, __, ___) => const Icon(Icons.credit_card, size: 48, color: kAppPrimary),
     );
   }
@@ -28,21 +30,26 @@ mixin _CardImageWidgets on _CardsStateBase {
   @override
   Widget _buildCardPreview(FedeltaCard card) {
     if (card.imagePath == null || card.imagePath!.isEmpty) {
-      return const Icon(Icons.credit_card, size: 36, color: kAppPrimary);
+      return Icon(_documents ? Icons.description_outlined : Icons.credit_card, size: 36, color: kAppPrimary);
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
       child: _buildFullResImage(
         card.imagePath!,
-        width: 56,
-        height: 40,
-        fit: BoxFit.cover,
+        width: 44,
+        height: 36,
+        fit: _documents ? BoxFit.contain : BoxFit.cover,
       ),
     );
   }
 
   @override
   Future<void> _visualizzaCartaNitida(FedeltaCard card) async {
+    if (_isPdf(card.imagePath)) {
+      final file = await _risolviFileImmagine(card.imagePath!);
+      if (file != null) await OpenFilex.open(file.path);
+      return;
+    }
     await showDialog(
       context: context,
       builder: (ctx) => Dialog.fullscreen(

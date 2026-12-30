@@ -120,7 +120,7 @@ class _ActivityReorderableFormState extends State<ActivityReorderableForm> {
     if (order == null) return const Center(child: CircularProgressIndicator());
     assert(ActivityFieldOrderSettings.defaultOrder.every(widget.fields.containsKey));
     return ReorderableListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
       buildDefaultDragHandles: false,
       onReorder: _reorder,
       onReorderStart: (_) => unawaited(HapticFeedback.selectionClick()),

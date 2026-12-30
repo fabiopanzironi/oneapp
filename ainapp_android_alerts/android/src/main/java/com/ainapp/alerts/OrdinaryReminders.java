@@ -150,6 +150,7 @@ final class OrdinaryReminders {
                 logChannel(nm);
                 nm.notify("ainapp", Integer.parseInt(key), buildReminder(c,
                     j.optString("title"), displayBody(j, now), at, true));
+                Alerts.recordNotification(c,j,false,displayBody(j,now));
                 // Only acknowledge after posting; the same ID replaces any interrupted retry.
                 fired.put(key, true);
                 Alerts.save(c, "fired", fired);

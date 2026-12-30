@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../services/assets/asset_image_catalog.dart';
 import '../../services/categories/category_service.dart';
+import '../common/oneapp_top_header.dart';
 
 part 'category_icon_picker.dart';
 part 'category_editor.dart';
@@ -44,6 +45,7 @@ abstract class _CategoryDialogsBase {
   Future<void> showManageCategoriesDialog(
     BuildContext context, {
     VoidCallback? onChanged,
+    bool asPage = false,
   });
 
   Future<void> showCategoryDetailDialog(
