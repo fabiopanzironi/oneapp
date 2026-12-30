@@ -4,49 +4,99 @@ mixin _BackupImport on _DatabaseScreenStateBase {
   @override
   Future<void> _avviaRestore() async {
     if (_backingUp || _importing || !mounted) return;
-    final overwrite = await _chiediOpzioniRestore();
-    if (!mounted || overwrite == null) return;
-    setState(() { _importing = true; _importedOk = false; _statusMessage = null; });
-    var committed = false;
+    setState(() {
+      _importing = true;
+      _importedOk = false;
+      _statusMessage = null;
+    });
+    var dataCommitted = false, settingsCommitted = false;
+    Map<String, Object>? oldSettings;
     var count = 0;
     try {
-      final picked = await FilePicker.platform.pickFiles(type: FileType.any, dialogTitle: 'Seleziona il file JSON del backup');
-      if (picked == null || picked.files.isEmpty || picked.files.single.path == null || picked.files.single.path!.isEmpty) {
-        if (mounted) setState(() => _statusMessage = 'Restore annullato: nessun file selezionato. Nessun dato modificato.');
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        dialogTitle: 'Seleziona il file JSON del backup',
+      );
+      if (picked == null ||
+          picked.files.isEmpty ||
+          picked.files.single.path == null)
         return;
-      }
       final content = await File(picked.files.single.path!).readAsString();
-      // Entire file validated before any database mutation, including in overwrite mode.
-      final activities = ActivityBackupCodec.decode(content);
-      final raw=jsonDecode(content);
-      final descriptions=<String,String>{};
-      if(raw is Map && raw['categoryDescriptions'] is Map){
-        for(final entry in (raw['categoryDescriptions'] as Map).entries){
-          if(entry.key is! String || entry.value is! String) throw const FormatException('Descrizione categoria non valida.');
-          descriptions[entry.key as String]=entry.value as String;
+      final raw = jsonDecode(content);
+      final isCurrent = raw is Map && raw['backupVersion'] == 2;
+      if (raw is Map && raw.containsKey('backupVersion') && !isCurrent) {
+        throw const FormatException('Versione del backup non supportata.');
+      }
+      final hasSettings = isCurrent && raw.containsKey('userSettings');
+      final hasData = !isCurrent || raw.containsKey('scadenze');
+      if (!hasData && !hasSettings)
+        throw const FormatException(
+          'Il file non contiene dati o impostazioni.',
+        );
+      if (!mounted) return;
+      final options = await _chiediOpzioniRestore(
+        hasData: hasData,
+        hasSettings: hasSettings,
+      );
+      if (options == null || !mounted) return;
+
+      // Validate every selected section before any mutation.
+      final data = options.data ? AppDataBackup.decode(content) : null;
+      final settings = options.settings
+          ? UserSettingsBackup.validate(raw['userSettings'])
+          : null;
+      final db = DatabaseHelper.instance;
+      final previous =
+          data != null && options.overwrite && !AlarmService.instance.isAndroid
+          ? await db.getAllScadenze(includeTrash: true)
+          : <Scadenza>[];
+
+      if (settings != null) {
+        oldSettings = await UserSettingsBackup.capture();
+        await UserSettingsBackup.restore(settings);
+        settingsCommitted = true;
+      }
+      if (data != null) {
+        try {
+          count = await db.restoreAppData(
+            data,
+            replaceExisting: options.overwrite,
+          );
+          dataCommitted = true;
+        } catch (_) {
+          if (settingsCommitted && oldSettings != null) {
+            await UserSettingsBackup.restore(oldSettings);
+            settingsCommitted = false;
+          }
+          rethrow;
         }
       }
-      final db = DatabaseHelper.instance;
-      final previous = overwrite && !AlarmService.instance.isAndroid ? await db.getAllScadenze(includeTrash: true) : <Scadenza>[];
-      count = await db.restoreActivitiesFromBackup(activities, replaceExisting: overwrite);
-      committed = true;
-      for(final entry in descriptions.entries){await db.setCategoryDescription(entry.key,entry.value);}
+
+      if (settingsCommitted) db.dbChangeNotifier.value++;
       for (final activity in previous) {
-        if (activity.id != null) await AlarmService.instance.cancelAlarmForScadenza(activity.id!);
+        if (activity.id != null)
+          await AlarmService.instance.cancelAlarmForScadenza(activity.id!);
       }
       await AlarmService.instance.syncAllAlarmsFromDb();
       final after = await _aggiornaConteggi();
       if (!mounted) return;
       setState(() {
         _importedOk = true;
-        _statusMessage = overwrite ? 'Restore completato ($count attività ripristinate) • Attività: ${after.attivitaCount}' : 'Restore completato ($count attività aggiunte) • Attività: ${after.attivitaCount}';
+        _statusMessage =
+            'Restore completato'
+            '${dataCommitted ? ' • $count attività ${options.overwrite ? 'ripristinate' : 'aggiunte'} (totale: ${after.attivitaCount})' : ''}'
+            '${settingsCommitted ? ' • Impostazioni utente' : ''}';
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _importedOk = committed;
-        _statusMessage = committed ? 'Restore completato ($count attività). Aggiornamento conteggi o avvisi non riuscito: $e' : 'Restore non riuscito. Nessuna attività è stata modificata. $e';
+        _importedOk = dataCommitted || settingsCommitted;
+        _statusMessage = _importedOk
+            ? 'Ripristino parziale o aggiornamento avvisi non riuscito: $e'
+            : 'Restore non riuscito. $e';
       });
-    } finally { if (mounted) setState(() => _importing = false); }
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
   }
 }

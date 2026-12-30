@@ -12,6 +12,7 @@ import '../../models/fedelta_card.dart';
 import '../../models/measurement.dart';
 import '../../models/scadenza.dart';
 import 'activity_restore_transaction.dart';
+import '../backup/app_data_backup.dart';
 
 part 'database_results.dart';
 part 'database_import.dart';
@@ -147,8 +148,56 @@ class DatabaseHelper {
       _DatabaseActivities(this).insertScadenza(s);
   Future<List<int>> insertScadenze(List<Scadenza> items) =>
       _DatabaseActivities(this).insertScadenze(items);
-  Future<int> restoreActivitiesFromBackup(List<Scadenza> items, {required bool replaceExisting}) =>
-      _DatabaseActivities(this).restoreActivitiesFromBackup(items, replaceExisting: replaceExisting);
+  Future<int> restoreActivitiesFromBackup(
+    List<Scadenza> items, {
+    required bool replaceExisting,
+  }) =>
+      _DatabaseActivities(this)
+          .restoreActivitiesFromBackup(items, replaceExisting: replaceExisting);
+  Future<int> restoreAppData(
+    AppDataBackup backup, {
+    required bool replaceExisting,
+  }) async {
+    final db = await database;
+    final cols = await _ensureScadenzeColumns(db);
+    final rows = backup.activities
+        .map(
+          (item) =>
+              _DatabaseActivities(this)._mapScadenzaForColumns(cols, item),
+        )
+        .toList();
+    final count = await db.transaction((txn) async {
+      if (backup.currentFormat && replaceExisting) {
+        await txn.delete('categorie');
+      }
+      final restored = await restoreActivityRowsInTransaction(
+        txn,
+        rows,
+        replaceExisting: replaceExisting,
+        allowEmpty: backup.currentFormat,
+      );
+      for (final entry in backup.descriptions.entries) {
+        await txn.insert('categorie', {
+          'nome': entry.key.trim(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.update(
+          'categorie',
+          {'descrizione': entry.value},
+          where: 'LOWER(nome) = LOWER(?)',
+          whereArgs: [entry.key.trim()],
+        );
+      }
+      await AppDataBackup.restoreExtras(
+        txn,
+        backup.extra,
+        overwrite: replaceExisting,
+      );
+      return restored;
+    });
+    _notifyDbChanged();
+    return count;
+  }
+
   Future<Scadenza?> getScadenzaById(int id) =>
       _DatabaseActivities(this).getScadenzaById(id);
   Future<List<Scadenza>> getAllScadenze({bool includeTrash = false}) =>
@@ -158,7 +207,10 @@ class DatabaseHelper {
       _DatabaseActivities(this).restoreScadenza(id);
   Future<int> updateScadenza(Scadenza s) =>
       _DatabaseActivities(this).updateScadenza(s);
-  Future<void> saveDashboardOrder(List<int> ids, {Scadenza? rescheduled}) async {
+  Future<void> saveDashboardOrder(
+    List<int> ids, {
+    Scadenza? rescheduled,
+  }) async {
     final db = await database;
     await db.transaction((txn) async {
       final batch = txn.batch();
@@ -168,25 +220,45 @@ class DatabaseHelper {
           values['data_scadenza'] = rescheduled.dataScadenza.toIso8601String();
           // Lo spostamento non cambia l’orario originario.
         }
-        batch.update('scadenze', values, where: 'id = ? AND deleted_at IS NULL', whereArgs: [ids[i]]);
+        batch.update(
+          'scadenze',
+          values,
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [ids[i]],
+        );
       }
       await batch.commit(noResult: true);
     });
     _notifyDbChanged();
   }
+
   Future<int> disableExpiredAlarms(DateTime now) async {
-    final db=await database;
-    final count=await db.transaction((txn) async {
-      final rows=await txn.query('scadenze',where:'deleted_at IS NULL AND eseguita=0 AND attiva=1 AND sveglia_attiva=1');
-      final ids=rows.map((r)=>Scadenza.fromMap(r)).where((s)=>s.hasExpiredAlarm(now)).map((s)=>s.id!).toList();
-      final batch=txn.batch();
-      for(final id in ids) batch.update('scadenze',{'sveglia_attiva':0,'synced':0},where:'id=?',whereArgs:[id]);
-      await batch.commit(noResult:true);
+    final db = await database;
+    final count = await db.transaction((txn) async {
+      final rows = await txn.query(
+        'scadenze',
+        where: 'deleted_at IS NULL AND eseguita=0 AND attiva=1 AND sveglia_attiva=1',
+      );
+      final ids = rows
+          .map((r) => Scadenza.fromMap(r))
+          .where((s) => s.hasExpiredAlarm(now))
+          .map((s) => s.id!)
+          .toList();
+      final batch = txn.batch();
+      for (final id in ids)
+        batch.update(
+          'scadenze',
+          {'sveglia_attiva': 0, 'synced': 0},
+          where: 'id=?',
+          whereArgs: [id],
+        );
+      await batch.commit(noResult: true);
       return ids.length;
     });
-    if(count>0)_notifyDbChanged();
+    if (count > 0) _notifyDbChanged();
     return count;
   }
+
   Future<int> deleteScadenza(int id) =>
       _DatabaseActivities(this).deleteScadenza(id);
 
@@ -220,15 +292,28 @@ class DatabaseHelper {
       _DatabaseCategories(this).countAttivitaByCategoria(categoriaNome);
   Future<String> getCategoryDescription(String name) async {
     final db = await database;
-    final rows = await db.query('categorie', columns: ['descrizione'], where: 'LOWER(nome) = LOWER(?)', whereArgs: [name.trim()], limit: 1);
+    final rows = await db.query(
+      'categorie',
+      columns: ['descrizione'],
+      where: 'LOWER(nome) = LOWER(?)',
+      whereArgs: [name.trim()],
+      limit: 1,
+    );
     return rows.isEmpty ? '' : (rows.first['descrizione'] as String? ?? '');
   }
+
   Future<void> setCategoryDescription(String name, String description) async {
     final db = await database;
     await _DatabaseCategories(this).insertCategoriaDb(name);
-    await db.update('categorie', {'descrizione': description.trim()}, where: 'LOWER(nome) = LOWER(?)', whereArgs: [name.trim()]);
+    await db.update(
+      'categorie',
+      {'descrizione': description.trim()},
+      where: 'LOWER(nome) = LOWER(?)',
+      whereArgs: [name.trim()],
+    );
     _notifyDbChanged();
   }
+
   Future<List<String>> getCategorieDb() =>
       _DatabaseCategories(this).getCategorieDb();
   Future<void> insertCategoriaDb(String nome) =>
@@ -245,7 +330,10 @@ class DatabaseHelper {
       _DatabaseCards(this, documents: documents).getAllCards();
   Future<int> updateCard(FedeltaCard card, {bool documents = false}) =>
       _DatabaseCards(this, documents: documents).updateCard(card);
-  Future<void> updateCardsOrder(List<FedeltaCard> orderedCards, {bool documents = false}) =>
+  Future<void> updateCardsOrder(
+    List<FedeltaCard> orderedCards, {
+    bool documents = false,
+  }) =>
       _DatabaseCards(this, documents: documents).updateCardsOrder(orderedCards);
   Future<int> deleteCard(int id, {bool documents = false}) =>
       _DatabaseCards(this, documents: documents).deleteCard(id);

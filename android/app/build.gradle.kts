@@ -37,7 +37,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         // Versione pubblica Ainapp a quattro componenti.
-        versionName = "26.12.30.03"
+        versionName = "26.12.30.04"
     }
 
     signingConfigs {

@@ -15,21 +15,31 @@ void main() {
         ActivityFieldOrderSettings.defaultOrder);
     SharedPreferences.setMockInitialValues({
       ActivityFieldOrderSettings.preferenceKey: [
-        'maps', 'image', 'notes', 'category', 'maps', 'unknown',
+        'maps',
+        'image',
+        'notes',
+        'category',
+        'maps',
+        'unknown',
       ],
     });
     expect(await ActivityFieldOrderSettings.load(), [
-      ActivityFormField.maps, ActivityFormField.notes,
-      ActivityFormField.notifications, ActivityFormField.amount,
+      ActivityFormField.maps,
+      ActivityFormField.notes,
+      ActivityFormField.notifications,
+      ActivityFormField.amount,
       ActivityFormField.attachments,
     ]);
   });
 
-  test('spostamenti in entrambe le direzioni e ultimo ordine persistente', () async {
+  test('spostamenti in entrambe le direzioni e ultimo ordine persistente',
+      () async {
     final initial = await ActivityFieldOrderSettings.load();
-    final movedUp = ActivityFieldOrderSettings.move(initial, initial.length - 1, 0);
+    final movedUp =
+        ActivityFieldOrderSettings.move(initial, initial.length - 1, 0);
     expect(movedUp.first, ActivityFormField.maps);
-    final movedDown = ActivityFieldOrderSettings.move(movedUp, 0, initial.length);
+    final movedDown =
+        ActivityFieldOrderSettings.move(movedUp, 0, initial.length);
     expect(movedDown, initial);
     final firstWrite = ActivityFieldOrderSettings.save(movedDown);
     final lastWrite = ActivityFieldOrderSettings.save(movedUp);
@@ -45,31 +55,33 @@ void main() {
     final notes = TextEditingController(text: 'Nota già inserita');
     addTearDown(notes.dispose);
     Widget form(String name) => MaterialApp(
-      home: Scaffold(
-        body: ActivityReorderableForm(
-          key: ValueKey(name),
-          header: const Column(
-            children: [
-              Text('Immagine'), Text('Titolo'), Text('Data e orario'),
-              Text('Categoria'),
-            ],
-          ),
-          footer: const Text('Salva'),
-          fields: {
-            for (final field in ActivityFormField.values)
-              field: AttivitaAccordion(
-                icon: Icons.notes,
-                title: field.name,
-                isOpen: field == ActivityFormField.notes,
-                onToggle: () {},
-                child: field == ActivityFormField.notes
-                  ? TextField(controller: notes)
-                  : const SizedBox.shrink(),
+          home: Scaffold(
+            body: ActivityReorderableForm(
+              key: ValueKey(name),
+              header: const Column(
+                children: [
+                  Text('Immagine'),
+                  Text('Titolo'),
+                  Text('Data e orario'),
+                  Text('Categoria'),
+                ],
               ),
-          },
-        ),
-      ),
-    );
+              footer: const Text('Salva'),
+              fields: {
+                for (final field in ActivityFormField.values)
+                  field: AttivitaAccordion(
+                    icon: Icons.notes,
+                    title: field.name,
+                    isOpen: field == ActivityFormField.notes,
+                    onToggle: () {},
+                    child: field == ActivityFormField.notes
+                        ? TextField(controller: notes)
+                        : const SizedBox.shrink(),
+                  ),
+              },
+            ),
+          ),
+        );
     await tester.pumpWidget(form('new'));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.drag_indicator), findsNothing);
@@ -77,9 +89,14 @@ void main() {
 
     final first = find.text('notifications');
     final amount = find.text('amount');
-    final gesture = await tester.startGesture(tester.getCenter(amount));
+    final from = tester.getCenter(amount);
+    final to = tester.getCenter(first) - const Offset(0, 42);
+    final gesture = await tester.startGesture(from);
     await tester.pump(const Duration(milliseconds: 600));
-    await gesture.moveTo(tester.getCenter(first) - const Offset(0, 9));
+    for (var step = 1; step <= 8; step++) {
+      await gesture.moveTo(Offset.lerp(from, to, step / 8)!);
+      await tester.pump(const Duration(milliseconds: 60));
+    }
     await tester.pump(const Duration(milliseconds: 300));
     await gesture.up();
     await tester.pumpAndSettle();
@@ -94,14 +111,18 @@ void main() {
     expect(tester.getTopLeft(amount).dy, lessThan(tester.getTopLeft(first).dy));
     expect(notes.text, 'Nota già inserita');
     // La categoria non è un item riordinabile né contiene un listener.
-    expect(find.ancestor(
-      of: find.text('Categoria'),
-      matching: find.byType(ReorderableDelayedDragStartListener),
-    ), findsNothing);
-    expect(find.ancestor(
-      of: find.byType(TextField),
-      matching: find.byType(ReorderableDelayedDragStartListener),
-    ), findsNothing);
+    expect(
+        find.ancestor(
+          of: find.text('Categoria'),
+          matching: find.byType(ReorderableDelayedDragStartListener),
+        ),
+        findsNothing);
+    expect(
+        find.ancestor(
+          of: find.byType(TextField),
+          matching: find.byType(ReorderableDelayedDragStartListener),
+        ),
+        findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

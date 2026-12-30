@@ -1,10 +1,12 @@
 import '../../utils/in_flight.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class UnofficialFeaturesService {
   UnofficialFeaturesService._();
-  static final UnofficialFeaturesService instance = UnofficialFeaturesService._();
+  static final UnofficialFeaturesService instance =
+      UnofficialFeaturesService._();
 
   static const String _prefKey = 'oneapp_unofficial_features_enabled_v1';
   static const int requiredTapCount = 10;
@@ -15,9 +17,8 @@ class UnofficialFeaturesService {
 
   bool get isEnabled => enabledNotifier.value;
 
-  Future<bool> load() => _loaded
-      ? Future<bool>.value(enabledNotifier.value)
-      : _loading.run(_load);
+  Future<bool> load() =>
+      _loaded ? Future<bool>.value(enabledNotifier.value) : _loading.run(_load);
 
   Future<bool> _load() async {
     try {
@@ -33,6 +34,11 @@ class UnofficialFeaturesService {
       _loaded = true;
       return false;
     }
+  }
+
+  Future<bool> reload() async {
+    _loaded = false;
+    return _load();
   }
 
   Future<void> setEnabled(bool value) async {

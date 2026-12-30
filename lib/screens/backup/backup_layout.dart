@@ -4,11 +4,7 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
   @override
   Widget _buildEsitoIcona() {
     if (!_importedOk) {
-      return const Icon(
-        Icons.info_outline,
-        color: kAppPrimary,
-        size: 28,
-      );
+      return const Icon(Icons.info_outline, color: kAppPrimary, size: 28);
     }
 
     return ClipRRect(
@@ -46,34 +42,64 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
       },
       child: Scaffold(
         backgroundColor: Colors.white,
-        appBar: OneAppTopHeader(showSettings: false,
+        appBar: OneAppTopHeader(
+          showSettings: false,
           onOpenDatabase: () {
             if (!busy && Navigator.of(context).canPop()) {
               Navigator.of(context).pop(true);
             }
           },
         ),
-        body: Padding(
+        body: ListView(
           padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+          children: [
+            const Text(
+              'Backup e Restore',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Attività: $_numeroAttivita • Categorie: $_numeroCategorie',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: kAppPrimary,
+              ),
+            ),
+            const SizedBox(height: 20),
+            _backupPanel([
               const Text(
-                'Backup e Restore',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                'Backup',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Attività: $_numeroAttivita • Categorie: $_numeroCategorie',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: kAppPrimary,
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _includeData,
+                title: const Text('Dati dell’app'),
+                subtitle: const Text(
+                  'Attività, categorie, tasklist, card, documenti e misurazioni',
                 ),
+                onChanged: busy
+                    ? null
+                    : (v) => setState(() => _includeData = v ?? false),
               ),
-              const SizedBox(height: 20),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _includeSettings,
+                title: const Text('Impostazioni utente'),
+                subtitle: const Text(
+                  'Funzionalità, ordine, icone, vocali, avvisi e obiettivi',
+                ),
+                onChanged: busy
+                    ? null
+                    : (v) => setState(() => _includeSettings = v ?? false),
+              ),
               ElevatedButton.icon(
-                onPressed: busy ? null : _eseguiBackup,
+                onPressed: busy || (!_includeData && !_includeSettings)
+                    ? null
+                    : _eseguiBackup,
                 icon: _backingUp
                     ? const SizedBox(
                         width: 18,
@@ -81,10 +107,24 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.backup_outlined),
-                label: Text(_backingUp ? 'Backup in corso...' : 'Backup'),
+                label: Text(_backingUp ? 'Backup in corso...' : 'Crea backup'),
               ),
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
+              if (_includeData)
+                const Text(
+                  'Gli allegati esterni non sono inclusi nel file JSON.',
+                  style: TextStyle(fontSize: 12, color: Colors.blueGrey),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            _backupPanel([
+              const Text(
+                'Restore',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              const Text('Ripristina da un file di backup Ainapp.'),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
                 onPressed: busy ? null : _avviaRestore,
                 icon: _importing
                     ? const SizedBox(
@@ -93,54 +133,68 @@ mixin _BackupLayout on _DatabaseScreenStateBase {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.file_download_done),
-                label: Text(_importing ? 'Restore in corso...' : 'Restore'),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red,
-                  side: const BorderSide(color: Colors.redAccent),
+                label: Text(
+                  _importing ? 'Restore in corso...' : 'Seleziona backup',
                 ),
-                onPressed: busy ? null : _apriDialogResetTotale,
-                icon: const Icon(Icons.restart_alt),
-                label: const Text('Reset totale database'),
               ),
-              if (_statusMessage != null) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: _importedOk
-                        ? const Color(0xFFE8F5E9)
-                        : const Color(0xFFE3F2FD),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: _importedOk
-                          ? const Color(0xFF2E7D32)
-                          : kAppPrimary,
-                    ),
+            ]),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red,
+                side: const BorderSide(color: Colors.redAccent),
+              ),
+              onPressed: busy ? null : _apriDialogResetTotale,
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Reset totale database'),
+            ),
+            if (_statusMessage != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: _importedOk
+                      ? const Color(0xFFE8F5E9)
+                      : const Color(0xFFE3F2FD),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: _importedOk ? const Color(0xFF2E7D32) : kAppPrimary,
                   ),
-                  child: Row(
-                    children: [
-                      _buildEsitoIcona(),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _statusMessage!,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: _importedOk ? const Color(0xFF1B5E20) : kAppPrimary,
-                          ),
+                ),
+                child: Row(
+                  children: [
+                    _buildEsitoIcona(),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _statusMessage!,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: _importedOk
+                              ? const Color(0xFF1B5E20)
+                              : kAppPrimary,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _backupPanel(List<Widget> children) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      border: Border.all(color: Colors.blueGrey.shade100),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 }

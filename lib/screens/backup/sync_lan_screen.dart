@@ -8,7 +8,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app/app_colors.dart';
 import '../../models/scadenza.dart';
-import '../../services/backup/activity_backup_codec.dart';
+import '../../services/backup/app_data_backup.dart';
+import '../../services/backup/user_settings_backup.dart';
 import '../../services/categories/category_service.dart';
 import '../../services/database/database_helper.dart';
 import '../../services/notifications/alarm_service.dart';
@@ -27,6 +28,8 @@ class SyncLanScreen extends StatefulWidget {
 }
 
 abstract class _DatabaseScreenStateBase extends State<SyncLanScreen> {
+  bool _includeData = true;
+  bool _includeSettings = true;
   bool _importing = false;
   bool _backingUp = false;
   bool _importedOk = false;
@@ -68,7 +71,10 @@ abstract class _DatabaseScreenStateBase extends State<SyncLanScreen> {
 
   Future<void> _eseguiBackup();
 
-  Future<bool?> _chiediOpzioniRestore();
+  Future<({bool data, bool settings, bool overwrite})?> _chiediOpzioniRestore({
+    required bool hasData,
+    required bool hasSettings,
+  });
 
   Future<void> _avviaRestore();
 

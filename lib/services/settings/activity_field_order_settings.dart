@@ -12,7 +12,7 @@ enum ActivityFormField {
 class ActivityFieldOrderSettings {
   static const preferenceKey = 'ainapp_activity_field_order_v1';
   static const defaultOrder = ActivityFormField.values;
-  static Future<void> _pendingWrite = Future<void>.value();
+  static Future<void>? _pendingWrite;
 
   /// Ignora valori sconosciuti, duplicati e campi ora fissi (image/category).
   /// I nuovi campi vengono aggiunti
@@ -32,7 +32,9 @@ class ActivityFieldOrderSettings {
 
   /// Applica gli indici restituiti da ReorderableListView.onReorder.
   static List<ActivityFormField> move(
-    List<ActivityFormField> order, int oldIndex, int newIndex,
+    List<ActivityFormField> order,
+    int oldIndex,
+    int newIndex,
   ) {
     final result = List<ActivityFormField>.of(order);
     if (newIndex > oldIndex) newIndex--;
@@ -42,22 +44,32 @@ class ActivityFieldOrderSettings {
   }
 
   static Future<List<ActivityFormField>> load() async {
-    await _pendingWrite;
+    final pending = _pendingWrite;
+    if (pending != null) await pending;
     final prefs = await SharedPreferences.getInstance();
     return normalize(prefs.getStringList(preferenceKey));
   }
 
   static Future<void> save(List<ActivityFormField> order) {
     final names = normalize(order.map((field) => field.name))
-        .map((field) => field.name).toList();
+        .map((field) => field.name)
+        .toList();
     // Serializza i salvataggi: l'ultimo trascinamento ha sempre precedenza.
-    final write = _pendingWrite.then((_) async {
+    final previous = _pendingWrite ?? Future<void>.value();
+    final write = previous.then((_) async {
       final prefs = await SharedPreferences.getInstance();
       if (!await prefs.setStringList(preferenceKey, names)) {
         throw StateError('Impossibile salvare l’ordine dei campi.');
       }
     });
-    _pendingWrite = write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    late final Future<void> tail;
+    void clear() {
+      if (identical(_pendingWrite, tail)) _pendingWrite = null;
+    }
+
+    tail = write.then<void>((_) => clear(),
+        onError: (Object _, StackTrace __) => clear());
+    _pendingWrite = tail;
     return write;
   }
 }
