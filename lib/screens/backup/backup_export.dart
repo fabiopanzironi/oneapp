@@ -28,8 +28,7 @@ mixin _BackupExport on _DatabaseScreenStateBase {
       if (!mounted) return;
       setState(() {
         _importedOk = true;
-        _statusMessage =
-            'Backup creato'
+        _statusMessage = 'Backup creato'
             '${includeData ? ' • Attività: ${dopo.attivitaCount} • Categorie: ${dopo.categorieCount}' : ''}'
             '${includeSettings ? ' • Impostazioni utente' : ''}';
       });
@@ -79,9 +78,8 @@ mixin _BackupExport on _DatabaseScreenStateBase {
                         ? 'Attività, categorie e dati presenti nel file'
                         : 'Non presenti in questo backup',
                   ),
-                  onChanged: hasData
-                      ? (v) => update(() => data = v ?? false)
-                      : null,
+                  onChanged:
+                      hasData ? (v) => update(() => data = v ?? false) : null,
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -118,8 +116,9 @@ mixin _BackupExport on _DatabaseScreenStateBase {
                         overwrite
                             ? 'I dati delle sezioni presenti nel file sostituiranno quelli attuali.'
                             : 'I dati del file verranno aggiunti senza cancellare quelli attuali.',
-                      if (settings) 'Le impostazioni selezionate sostituiranno le preferenze attuali.',
-                      'Le autorizzazioni Android e l’account non vengono trasferiti.',
+                      if (settings)
+                        'Le impostazioni selezionate sostituiranno le preferenze attuali.',
+                      'Le autorizzazioni Android non vengono trasferite.',
                     ].join('\n'),
                     style: const TextStyle(
                       fontSize: 13,
@@ -139,10 +138,10 @@ mixin _BackupExport on _DatabaseScreenStateBase {
               onPressed: !data && !settings
                   ? null
                   : () => Navigator.pop(ctx, (
-                      data: data,
-                      settings: settings,
-                      overwrite: overwrite,
-                    )),
+                        data: data,
+                        settings: settings,
+                        overwrite: overwrite,
+                      )),
               child: const Text('Restore'),
             ),
           ],

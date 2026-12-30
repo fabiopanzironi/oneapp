@@ -26,7 +26,8 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
       clearImporto: importo == null,
       importoPagato: importo == null ? null : _paidAmount,
       dataPagamento: importo == null ? null : _paidDate,
-      clearPagamento: importo == null || _paidAmount == null || _paidDate == null,
+      clearPagamento:
+          importo == null || _paidAmount == null || _paidDate == null,
       isEntrata: _isEntrata,
       periodicita: _periodicita,
       dataScadenza: dataConOra,
@@ -51,18 +52,21 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   @override
   Future<void> _salvaERientra(Scadenza aggiornata) async {
     if (_savingActivity || _voiceBusy) return;
-    if (_importoCtrl.text.trim().isNotEmpty && parseAttivitaImporto(_importoCtrl.text)==null) {
-      setState(()=>_importoAperto=true);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci un importo valido.')));
+    if (_importoCtrl.text.trim().isNotEmpty &&
+        parseAttivitaImporto(_importoCtrl.text) == null) {
+      setState(() => _importoAperto = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Inserisci un importo valido.')));
       return;
     }
     final mapsError = ActivityMaps.validate(_mapsCtrl.text);
     if (mapsError != null) {
       setState(() => _mapsOpen = true);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapsError)));
       return;
     }
-    setState(()=>_savingActivity = true);
+    setState(() => _savingActivity = true);
     try {
       if (aggiornata.attiva && !aggiornata.eseguita) {
         final canSave = await confirmAndroidAlertPermissions(
@@ -72,9 +76,6 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
         if (!mounted || !canSave) return;
       }
       final db = DatabaseHelper.instance;
-      final precedente = aggiornata.id == null
-          ? null
-          : await db.getScadenzaById(aggiornata.id!);
       final aggiornate = await db.updateScadenza(aggiornata);
       if (aggiornate == 0) {
         if (mounted) {
@@ -92,53 +93,26 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
       if (_advanceChanged) {
         try {
           await AdvanceNotificationSettings(
-            aggiornata.svegliaAnticipoAttiva, aggiornata.minutiAnticipoSveglia,
+            aggiornata.svegliaAnticipoAttiva,
+            aggiornata.minutiAnticipoSveglia,
           ).save();
         } catch (_) {
-          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Preferenza di preavviso non memorizzata.')),
-          );
+          if (mounted)
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                  content: Text('Preferenza di preavviso non memorizzata.')),
+            );
         }
       }
       await AlarmService.instance.scheduleAlarmForScadenza(aggiornata);
       if (!mounted) return;
-      if (aggiornate > 0 &&
-          precedente != null &&
-          !precedente.eseguita &&
-          aggiornata.eseguita) {
-        try {
-          final completate = (await db.getAllScadenze())
-              .where((s) => s.eseguita)
-              .length;
-          if (!mounted) return;
-          final mostra = await RegistrationService.instance
-              .claimRegistrationInvitation(completate);
-          if (!mounted) return;
-          if (mostra) {
-            final registrato = await showRegistrationUnlockDialog(
-              context,
-              milestone: true,
-            );
-            if (!mounted) return;
-            if (registrato) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Registrazione completata. Account Ainapp attivo!',
-                  ),
-                ),
-              );
-            }
-          }
-        } catch (e) {
-          debugPrint('Errore invito registrazione: $e');
-        }
-      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Salvataggio non riuscito: $e')));
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Salvataggio non riuscito: $e')));
     } finally {
-      if(mounted) setState(()=>_savingActivity=false);
+      if (mounted) setState(() => _savingActivity = false);
     }
   }
 
@@ -157,15 +131,18 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   @override
   Future<void> _salva() async {
     if (_savingActivity || _voiceBusy) return;
-    if (_importoCtrl.text.trim().isNotEmpty && parseAttivitaImporto(_importoCtrl.text)==null) {
-      setState(()=>_importoAperto=true);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci un importo valido.')));
+    if (_importoCtrl.text.trim().isNotEmpty &&
+        parseAttivitaImporto(_importoCtrl.text) == null) {
+      setState(() => _importoAperto = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Inserisci un importo valido.')));
       return;
     }
     final mapsError = ActivityMaps.validate(_mapsCtrl.text);
     if (mapsError != null) {
       setState(() => _mapsOpen = true);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapsError)));
       return;
     }
     if (!_formKey.currentState!.validate() || _titoloCtrl.text.trim().isEmpty) {
@@ -186,15 +163,18 @@ mixin _EditActivityPersistence on _EditActivityStateBase {
   @override
   Future<void> _copiaAttivita() async {
     if (_voiceBusy || _savingActivity) return;
-    if (_importoCtrl.text.trim().isNotEmpty && parseAttivitaImporto(_importoCtrl.text)==null) {
-      setState(()=>_importoAperto=true);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Inserisci un importo valido.')));
+    if (_importoCtrl.text.trim().isNotEmpty &&
+        parseAttivitaImporto(_importoCtrl.text) == null) {
+      setState(() => _importoAperto = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Inserisci un importo valido.')));
       return;
     }
     final mapsError = ActivityMaps.validate(_mapsCtrl.text);
     if (mapsError != null) {
       setState(() => _mapsOpen = true);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mapsError)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapsError)));
       return;
     }
     final origine = _costruisciScadenzaAggiornata().copyWith(

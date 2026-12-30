@@ -4,6 +4,7 @@ import '../common/oneapp_top_header.dart';
 import '../../services/registration/registration_service.dart';
 
 Future<bool> showAccountSettingsDialog(BuildContext context) async {
+  if (!RegistrationService.enabled) return false;
   final res = await showDialog<bool>(
     context: context,
     builder: (_) => const _AccountSettingsDialog(),
@@ -11,10 +12,13 @@ Future<bool> showAccountSettingsDialog(BuildContext context) async {
   return res == true;
 }
 
-Future<bool> showAccountSettingsPage(BuildContext context) async =>
-    await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => const _AccountSettingsDialog(asPage: true),
-    )) == true;
+Future<bool> showAccountSettingsPage(BuildContext context) async {
+  if (!RegistrationService.enabled) return false;
+  return await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => const _AccountSettingsDialog(asPage: true),
+      )) ==
+      true;
+}
 
 class _AccountSettingsDialog extends StatefulWidget {
   final bool asPage;
@@ -127,7 +131,8 @@ class _AccountSettingsDialogState extends State<_AccountSettingsDialog> {
   Future<void> _verifyOtp() async {
     final code = _otpCtrl.text.trim();
     if (!RegExp(r'^\d{5}$').hasMatch(code)) {
-      setState(() => _error = 'Inserisci il codice OTP a 5 cifre ricevuto via email.');
+      setState(() =>
+          _error = 'Inserisci il codice OTP a 5 cifre ricevuto via email.');
       return;
     }
 
@@ -155,99 +160,111 @@ class _AccountSettingsDialogState extends State<_AccountSettingsDialog> {
     final reg = RegistrationService.instance;
 
     const title = Row(
-        children: [
-          Icon(Icons.manage_accounts, color: kAppPrimary),
-          SizedBox(width: 8),
-          Text('Account Ainapp', style: TextStyle(fontWeight: FontWeight.bold)),
-        ],
-      );
+      children: [
+        Icon(Icons.manage_accounts, color: kAppPrimary),
+        SizedBox(width: 8),
+        Text('Account Ainapp', style: TextStyle(fontWeight: FontWeight.bold)),
+      ],
+    );
     final content = _loading
-          ? const SizedBox(
-              height: 90,
-              child: Center(child: CircularProgressIndicator(color: kAppPrimary)),
-            )
-          : SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE3F2FD),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      reg.isRegistered
-                          ? 'Stato: Verificato • Email attuale: ${reg.email}'
-                          : 'Stato: In attesa di verifica email',
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                    ),
+        ? const SizedBox(
+            height: 90,
+            child: Center(child: CircularProgressIndicator(color: kAppPrimary)),
+          )
+        : SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE3F2FD),
+                    borderRadius: BorderRadius.circular(10),
                   ),
+                  child: Text(
+                    reg.isRegistered
+                        ? 'Stato: Verificato • Email attuale: ${reg.email}'
+                        : 'Stato: In attesa di verifica email',
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _nomeCtrl,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(
+                      labelText: 'Nome', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _cognomeCtrl,
+                  enabled: !_busy,
+                  decoration: const InputDecoration(
+                      labelText: 'Cognome', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _emailCtrl,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                      labelText: 'Email account', border: OutlineInputBorder()),
+                ),
+                if (_otpSent) ...[
                   const SizedBox(height: 12),
                   TextField(
-                    controller: _nomeCtrl,
+                    controller: _otpCtrl,
                     enabled: !_busy,
-                    decoration: const InputDecoration(labelText: 'Nome', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _cognomeCtrl,
-                    enabled: !_busy,
-                    decoration: const InputDecoration(labelText: 'Cognome', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _emailCtrl,
-                    enabled: !_busy,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email account', border: OutlineInputBorder()),
-                  ),
-                  if (_otpSent) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _otpCtrl,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.number,
-                      maxLength: 5,
-                      decoration: const InputDecoration(
-                        labelText: 'Codice OTP (5 cifre)',
-                        border: OutlineInputBorder(),
-                      ),
+                    keyboardType: TextInputType.number,
+                    maxLength: 5,
+                    decoration: const InputDecoration(
+                      labelText: 'Codice OTP (5 cifre)',
+                      border: OutlineInputBorder(),
                     ),
-                  ],
-                  if (_info != null) ...[
-                    const SizedBox(height: 8),
-                    Text(_info!, style: const TextStyle(color: Color(0xFF1565C0), fontSize: 12.5)),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
-                    Text(_error!, style: const TextStyle(color: kAppDanger, fontSize: 12.5)),
-                  ],
+                  ),
                 ],
-              ),
-            );
+                if (_info != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_info!,
+                      style: const TextStyle(
+                          color: Color(0xFF1565C0), fontSize: 12.5)),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_error!,
+                      style:
+                          const TextStyle(color: kAppDanger, fontSize: 12.5)),
+                ],
+              ],
+            ),
+          );
     final actions = <Widget>[
+      TextButton(
+        onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+        child: const Text('Chiudi'),
+      ),
+      if (_otpSent)
         TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Chiudi'),
+          onPressed: (_busy || _cooldownSec > 0) ? null : _sendOrResendOtp,
+          child: Text(
+              _cooldownSec > 0 ? 'Reinvia (${_cooldownSec}s)' : 'Reinvia OTP'),
         ),
-        if (_otpSent)
-          TextButton(
-            onPressed: (_busy || _cooldownSec > 0) ? null : _sendOrResendOtp,
-            child: Text(_cooldownSec > 0 ? 'Reinvia (${_cooldownSec}s)' : 'Reinvia OTP'),
-          ),
-        FilledButton(
-          onPressed: _busy ? null : (_otpSent ? _verifyOtp : _sendOrResendOtp),
-          child: Text(_otpSent ? 'Verifica OTP' : 'Salva / Invia OTP'),
-        ),
-      ];
+      FilledButton(
+        onPressed: _busy ? null : (_otpSent ? _verifyOtp : _sendOrResendOtp),
+        child: Text(_otpSent ? 'Verifica OTP' : 'Salva / Invia OTP'),
+      ),
+    ];
     if (widget.asPage) {
       return Scaffold(
-        appBar: const OneAppTopHeader(titleText: 'Account', showSettings: false),
-        body: SafeArea(child: Padding(
+        appBar:
+            const OneAppTopHeader(titleText: 'Account', showSettings: false),
+        body: SafeArea(
+            child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: content),
             ...actions.skip(1),
           ]),
@@ -257,7 +274,9 @@ class _AccountSettingsDialogState extends State<_AccountSettingsDialog> {
     return AlertDialog(
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: title, content: content, actions: actions,
+      title: title,
+      content: content,
+      actions: actions,
     );
   }
 }

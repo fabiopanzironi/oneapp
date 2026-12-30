@@ -26,8 +26,6 @@ import '../../services/attachments/allegato_attivita_helper.dart';
 import '../../services/activities/attivita_actions_helper.dart';
 import '../../services/categories/category_service.dart';
 import '../../services/database/database_helper.dart';
-import '../../services/registration/registration_service.dart';
-import '../../widgets/account/registration_unlock_dialog.dart';
 import '../../widgets/common/oneapp_top_header.dart';
 import '../../widgets/common/compact_confirmation.dart';
 import '../../widgets/attivita/activity_reference.dart';
@@ -40,7 +38,11 @@ class ModificaScadenzaScreen extends StatefulWidget {
   final Scadenza scadenza;
   final String? sharedText;
   final List<String> sharedAttachments;
-  const ModificaScadenzaScreen({super.key, required this.scadenza,this.sharedText,this.sharedAttachments=const []});
+  const ModificaScadenzaScreen(
+      {super.key,
+      required this.scadenza,
+      this.sharedText,
+      this.sharedAttachments = const []});
 
   @override
   State<ModificaScadenzaScreen> createState() => _ModificaScadenzaScreenState();
@@ -85,13 +87,16 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
   void initState() {
     super.initState();
     _applicaScadenza(widget.scadenza);
-    final shared=widget.sharedText?.trim()??'';
-    if(shared.isNotEmpty) {
-      _noteCtrl.text=[_noteCtrl.text.trim(),shared].where((s)=>s.isNotEmpty).join('\n');
-      _noteAperte=true;
+    final shared = widget.sharedText?.trim() ?? '';
+    if (shared.isNotEmpty) {
+      _noteCtrl.text =
+          [_noteCtrl.text.trim(), shared].where((s) => s.isNotEmpty).join('\n');
+      _noteAperte = true;
     }
-    _allegatiPaths=[..._allegatiPaths,...widget.sharedAttachments].take(AllegatoAttivitaHelper.maxAllegati).toList();
-    _allegatiAperti=_allegatiPaths.isNotEmpty;
+    _allegatiPaths = [..._allegatiPaths, ...widget.sharedAttachments]
+        .take(AllegatoAttivitaHelper.maxAllegati)
+        .toList();
+    _allegatiAperti = _allegatiPaths.isNotEmpty;
     _ricaricaScadenzaFrescaDaDb();
     _loadCategories();
   }
@@ -108,21 +113,23 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
     _mapsCtrl = TextEditingController(text: s.mapsLocation ?? '');
     _mapsOpen = _mapsCtrl.text.trim().isNotEmpty;
     _categoria = s.categoria;
-    _periodicita =
-        (periodicitaAttivita.contains(s.periodicita) ||
+    _periodicita = (periodicitaAttivita.contains(s.periodicita) ||
             MonthlyWeekdayRecurrence.fromLabel(s.periodicita) != null)
-          ? s.periodicita : periodicitaAttivita.first;
+        ? s.periodicita
+        : periodicitaAttivita.first;
     _isEntrata = s.isEntrata;
     _dataScadenza = s.dataScadenza;
     _svegliaAnticipoAttiva = s.svegliaAnticipoAttiva;
-    _minutiAnticipoSveglia = anticipoOptions.any((o) => o.minuti == s.minutiAnticipoSveglia)
-        ? s.minutiAnticipoSveglia
-        : 1440;
+    _minutiAnticipoSveglia =
+        anticipoOptions.any((o) => o.minuti == s.minutiAnticipoSveglia)
+            ? s.minutiAnticipoSveglia
+            : 1440;
     _svegliaAttiva = s.svegliaAttiva;
     _eseguita = s.eseguita;
     _attiva = s.attiva;
     _imagePath = s.imagePath;
-    _allegatiPaths = List.of(AllegatoAttivitaHelper.decodeAllegati(s.allegatoPath));
+    _allegatiPaths =
+        List.of(AllegatoAttivitaHelper.decodeAllegati(s.allegatoPath));
 
     _allegatiAperti = _allegatiPaths.isNotEmpty;
     _importoAperto = (s.importo != null || s.isEntrata);
@@ -137,11 +144,15 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
 
   Future<void> _ricaricaScadenzaFrescaDaDb() async {
     if (widget.scadenza.id == null) return;
-    final fresh = await DatabaseHelper.instance.getScadenzaById(widget.scadenza.id!);
+    final fresh =
+        await DatabaseHelper.instance.getScadenzaById(widget.scadenza.id!);
     if (fresh == null || !mounted) return;
     setState(() {
       // Keep user-imported draft attachments and do not overwrite editor changes.
-      _allegatiPaths = [...AllegatoAttivitaHelper.decodeAllegati(fresh.allegatoPath), ...widget.sharedAttachments].take(AllegatoAttivitaHelper.maxAllegati).toList();
+      _allegatiPaths = [
+        ...AllegatoAttivitaHelper.decodeAllegati(fresh.allegatoPath),
+        ...widget.sharedAttachments
+      ].take(AllegatoAttivitaHelper.maxAllegati).toList();
       _imagePath = fresh.imagePath;
       if (_allegatiPaths.isNotEmpty) {
         _allegatiAperti = true;
@@ -152,44 +163,95 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
 
   Future<void> _registerPayment() async {
     final expected = parseAttivitaImporto(_importoCtrl.text);
-    if (expected == null || !expected.isFinite || expected < 0 || _savingActivity || _voiceBusy) return;
-    final amount = TextEditingController(text: (_paidAmount ?? expected).toStringAsFixed(2));
+    if (expected == null ||
+        !expected.isFinite ||
+        expected < 0 ||
+        _savingActivity ||
+        _voiceBusy) return;
+    final amount = TextEditingController(
+        text: (_paidAmount ?? expected).toStringAsFixed(2));
     var date = _paidDate ?? DateTime.now();
     var complete = true;
     String? receipt;
     String? error;
-    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
-      builder: (ctx, update) => AlertDialog(
-        title: const Text('Registra pagamento'),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(labelText: _isEntrata ? 'Importo ricevuto' : 'Importo pagato', prefixText:'€ ', errorText:error, border:const OutlineInputBorder())),
-          const SizedBox(height:12),
-          OutlinedButton.icon(icon:const Icon(Icons.calendar_today_outlined),label:Text(DateFormat('dd/MM/yyyy').format(date)),onPressed:() async {
-            final picked=await showDatePicker(context:ctx, initialDate:date, firstDate:DateTime(1900),lastDate:DateTime(2100));
-            if(picked!=null && ctx.mounted)update(()=>date=picked);
-          }),
-          if (_allegatiPaths.length < AllegatoAttivitaHelper.maxAllegati)
-            OutlinedButton.icon(icon:const Icon(Icons.attach_file),label:Text(receipt == null ? 'Allega ricevuta' : p.basename(receipt!)),onPressed:() async {
-              try {
-                final selected = await AllegatoAttivitaHelper.scegliESalvaAllegato(context:ctx);
-                if (selected != null && ctx.mounted) update(()=>receipt=selected);
-              } catch(e) { if(ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text('Allegato non disponibile: $e'))); }
-            }),
-          if (_allegatiPaths.length >= AllegatoAttivitaHelper.maxAllegati)
-            const Text('Limite allegati raggiunto. Usa la sezione Allegati.'),
-          SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Segna attività come eseguita'),value:complete,onChanged:(v)=>update(()=>complete=v)),
-        ])),
-        actions:[
-          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Annulla')),
-          FilledButton(onPressed:(){
-            final value=parseAttivitaImporto(amount.text);
-            if(value==null || !value.isFinite || value<0) {update(()=>error='Inserisci un importo valido');return;}
-            Navigator.pop(ctx,true);
-          },child:const Text('Conferma')),
-        ],
-      ),
-    ));
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+              builder: (ctx, update) => AlertDialog(
+                title: const Text('Registra pagamento'),
+                content: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextField(
+                      controller: amount,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                          labelText: _isEntrata
+                              ? 'Importo ricevuto'
+                              : 'Importo pagato',
+                          prefixText: '€ ',
+                          errorText: error,
+                          border: const OutlineInputBorder())),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(DateFormat('dd/MM/yyyy').format(date)),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: date,
+                            firstDate: DateTime(1900),
+                            lastDate: DateTime(2100));
+                        if (picked != null && ctx.mounted)
+                          update(() => date = picked);
+                      }),
+                  if (_allegatiPaths.length <
+                      AllegatoAttivitaHelper.maxAllegati)
+                    OutlinedButton.icon(
+                        icon: const Icon(Icons.attach_file),
+                        label: Text(receipt == null
+                            ? 'Allega ricevuta'
+                            : p.basename(receipt!)),
+                        onPressed: () async {
+                          try {
+                            final selected = await AllegatoAttivitaHelper
+                                .scegliESalvaAllegato(context: ctx);
+                            if (selected != null && ctx.mounted)
+                              update(() => receipt = selected);
+                          } catch (e) {
+                            if (ctx.mounted)
+                              ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+                                  content:
+                                      Text('Allegato non disponibile: $e')));
+                          }
+                        }),
+                  if (_allegatiPaths.length >=
+                      AllegatoAttivitaHelper.maxAllegati)
+                    const Text(
+                        'Limite allegati raggiunto. Usa la sezione Allegati.'),
+                  SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Segna attività come eseguita'),
+                      value: complete,
+                      onChanged: (v) => update(() => complete = v)),
+                ])),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Annulla')),
+                  FilledButton(
+                      onPressed: () {
+                        final value = parseAttivitaImporto(amount.text);
+                        if (value == null || !value.isFinite || value < 0) {
+                          update(() => error = 'Inserisci un importo valido');
+                          return;
+                        }
+                        Navigator.pop(ctx, true);
+                      },
+                      child: const Text('Conferma')),
+                ],
+              ),
+            ));
     final value = parseAttivitaImporto(amount.text);
     amount.dispose();
     if (!mounted || confirmed != true || value == null) return;
@@ -197,7 +259,8 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
       _paidAmount = value;
       _paidDate = date;
       if (complete) _eseguita = true;
-      if (receipt != null && _allegatiPaths.length < AllegatoAttivitaHelper.maxAllegati) {
+      if (receipt != null &&
+          _allegatiPaths.length < AllegatoAttivitaHelper.maxAllegati) {
         _allegatiPaths = [..._allegatiPaths, receipt!];
         _allegatiAperti = true;
       }
@@ -214,11 +277,13 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
       if (!mounted || text == null || text.trim().isEmpty) return;
       final old = _noteCtrl.text.trimRight();
       _noteCtrl.text = old.isEmpty ? text.trim() : '$old\n${text.trim()}';
-      _noteCtrl.selection = TextSelection.collapsed(offset: _noteCtrl.text.length);
+      _noteCtrl.selection =
+          TextSelection.collapsed(offset: _noteCtrl.text.length);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dettatura delle note non riuscita.')),
-      );
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Dettatura delle note non riuscita.')),
+        );
     } finally {
       if (mounted) setState(() => _voiceBusy = false);
     }
@@ -263,7 +328,9 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
         setState(() {
           _categorie = cats;
           _categoria = created;
-          if (!_iconaPersonalizzataUtente && catIcon != null && catIcon.isNotEmpty) {
+          if (!_iconaPersonalizzataUtente &&
+              catIcon != null &&
+              catIcon.isNotEmpty) {
             _imagePath = catIcon;
           }
         });
@@ -279,7 +346,8 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
         if (!mounted) return;
         setState(() {
           _categorie = cats;
-          if(!cats.contains(_categoria)) _categoria=CategoryService.instance.resolveRenamed(_categoria);
+          if (!cats.contains(_categoria))
+            _categoria = CategoryService.instance.resolveRenamed(_categoria);
           if (_categoria.isEmpty && cats.isNotEmpty) {
             _categoria = cats.first;
           }
@@ -318,6 +386,7 @@ abstract class _EditActivityStateBase extends State<ModificaScadenzaScreen> {
 }
 
 class _ModificaScadenzaScreenState extends _EditActivityStateBase
-    with _EditActivityAttachments,
+    with
+        _EditActivityAttachments,
         _EditActivityPersistence,
         _EditActivityLayout {}

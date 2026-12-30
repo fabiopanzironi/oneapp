@@ -12,6 +12,17 @@ class RegistrationException implements Exception {
 class RegistrationClient {
   const RegistrationClient();
 
+  /// Servizio sospeso: nessuna richiesta HTTP di registrazione o verifica.
+  /// Cambiare soltanto quando il backend e il servizio email saranno riattivati.
+  static bool get enabled => false;
+
+  static void requireEnabled() {
+    if (!enabled) {
+      throw const RegistrationException(
+          'Il servizio di registrazione è sospeso.');
+    }
+  }
+
   static const String _projectId = String.fromEnvironment(
     'AINAPP_FIREBASE_PROJECT_ID',
     defaultValue: 'ainapp-6ebde',
@@ -21,6 +32,7 @@ class RegistrationClient {
     String function,
     Map<String, dynamic> data,
   ) async {
+    requireEnabled();
     if (!RegExp(r'^[a-z][a-z0-9-]{4,29}$').hasMatch(_projectId)) {
       throw const RegistrationException(
         'Il servizio email non è ancora configurato. Riprova più tardi.',
@@ -36,8 +48,10 @@ class RegistrationClient {
       defaultValue: false,
     );
     final uri = (kDebugMode && useEmulator)
-        ? Uri.parse('http://$emulatorHost:5001/$_projectId/europe-west1/$function')
-        : Uri.https('europe-west1-$_projectId.cloudfunctions.net', '/$function');
+        ? Uri.parse(
+            'http://$emulatorHost:5001/$_projectId/europe-west1/$function')
+        : Uri.https(
+            'europe-west1-$_projectId.cloudfunctions.net', '/$function');
 
     try {
       final response = await http
@@ -69,5 +83,4 @@ class RegistrationClient {
       );
     }
   }
-
 }

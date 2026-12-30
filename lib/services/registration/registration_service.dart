@@ -9,11 +9,10 @@ class RegistrationService {
   RegistrationService._();
   static final RegistrationService instance = RegistrationService._();
 
-  static const int maxFreeCompletedTasks = 2;
+  static bool get enabled => RegistrationClient.enabled;
   static const int threeMonthsDays = 90;
   static const String _keyFirstLaunchAt = 'ainapp_first_launch_at';
   static const String _keyThreeMonthPopupDismissed = 'ainapp_3m_popup_shown';
-  static const String _keyInviteShown = 'ainapp_registration_invite_2_shown';
   static const String _keyRegistered = 'ainapp_email_verified_v2';
   static const String _keyNome = 'ainapp_reg_nome';
   static const String _keyCognome = 'ainapp_reg_cognome';
@@ -26,7 +25,6 @@ class RegistrationService {
   static const _client = RegistrationClient();
   bool _loaded = false;
   bool _isRegistered = false;
-  bool _inviteShown = false;
   bool _threeMonthPopupShown = false;
   String _nome = '';
   String _cognome = '';
@@ -43,19 +41,23 @@ class RegistrationService {
   bool get hasPendingChallenge => (_pendingChallenge ?? '').isNotEmpty;
   String? get registeredAt => _registeredAt;
   DateTime? get firstLaunchAt => _firstLaunchAt;
-  List<Map<String, String>> get history => List.unmodifiable(_history.map((item) => Map<String, String>.unmodifiable(item)));
+  List<Map<String, String>> get history => List.unmodifiable(
+      _history.map((item) => Map<String, String>.unmodifiable(item)));
 
-  Future<void> load() => _loaded ? Future<void>.value() : _loading.run(_load);
+  Future<void> load() =>
+      !enabled || _loaded ? Future<void>.value() : _loading.run(_load);
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    _firstLaunchAt = DateTime.tryParse(prefs.getString(_keyFirstLaunchAt) ?? '');
+    _firstLaunchAt =
+        DateTime.tryParse(prefs.getString(_keyFirstLaunchAt) ?? '');
     if (_firstLaunchAt == null) {
       _firstLaunchAt = DateTime.now();
-      await prefs.setString(_keyFirstLaunchAt, _firstLaunchAt!.toIso8601String());
+      await prefs.setString(
+          _keyFirstLaunchAt, _firstLaunchAt!.toIso8601String());
     }
-    _threeMonthPopupShown = prefs.getBool(_keyThreeMonthPopupDismissed) ?? false;
-    _inviteShown = prefs.getBool(_keyInviteShown) ?? false;
+    _threeMonthPopupShown =
+        prefs.getBool(_keyThreeMonthPopupDismissed) ?? false;
     _isRegistered = prefs.getBool(_keyRegistered) ?? false;
     _nome = prefs.getString(_keyNome) ?? '';
     _cognome = prefs.getString(_keyCognome) ?? '';
@@ -76,24 +78,19 @@ class RegistrationService {
     _loaded = true;
   }
 
-  Future<bool> claimRegistrationInvitation(int completedCount) async {
-    await load();
-    if (_isRegistered || _inviteShown || completedCount < maxFreeCompletedTasks) {
-      return false;
-    }
-    _inviteShown = true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyInviteShown, true);
-    return true;
-  }
+  // L'uso di Ainapp non dipende più dal numero di attività completate.
+  // Mantiene la compatibilità con eventuali chiamanti precedenti.
+  Future<bool> claimRegistrationInvitation(int completedCount) async => false;
 
   Future<bool> shouldShowThreeMonthPostSplashPopup() async {
+    if (!enabled) return false;
     await load();
     if (_threeMonthPopupShown || _firstLaunchAt == null) return false;
     return DateTime.now().difference(_firstLaunchAt!).inDays >= threeMonthsDays;
   }
 
   Future<void> markThreeMonthPopupShown() async {
+    if (!enabled) return;
     await load();
     final prefs = await SharedPreferences.getInstance();
     _threeMonthPopupShown = true;
@@ -105,6 +102,7 @@ class RegistrationService {
     required String cognome,
     required String email,
   }) async {
+    RegistrationClient.requireEnabled();
     await load();
     final cleanNome = nome.trim();
     final cleanCognome = cognome.trim();
@@ -133,6 +131,7 @@ class RegistrationService {
     required String nome,
     required String cognome,
   }) async {
+    RegistrationClient.requireEnabled();
     await load();
     final cleanNome = nome.trim();
     final cleanCognome = cognome.trim();
@@ -148,6 +147,7 @@ class RegistrationService {
     required String cognome,
     required String newEmail,
   }) async {
+    RegistrationClient.requireEnabled();
     await load();
     final cleanNome = nome.trim();
     final cleanCognome = cognome.trim();
@@ -174,10 +174,12 @@ class RegistrationService {
   }
 
   Future<void> verifyEmailChange(String inputCode) async {
+    RegistrationClient.requireEnabled();
     await load();
     final cleanCode = inputCode.trim();
     if (!hasPendingChallenge || !RegExp(r'^\d{5}$').hasMatch(cleanCode)) {
-      throw const RegistrationException('Richiedi e inserisci un codice a 5 cifre.');
+      throw const RegistrationException(
+          'Richiedi e inserisci un codice a 5 cifre.');
     }
     final result = await _client.call('verifyRegistrationCode', {
       'email': _email,
@@ -205,6 +207,7 @@ class RegistrationService {
   }
 
   Future<void> verifyAndCompleteRegistration(String inputCode) async {
+    RegistrationClient.requireEnabled();
     await load();
     if (_isRegistered) return;
     await verifyEmailChange(inputCode);

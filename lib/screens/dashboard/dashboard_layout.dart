@@ -210,6 +210,7 @@ mixin _DashboardLayout on _DashboardStateBase {
       backgroundColor: Colors.white,
       appBar: OneAppTopHeader(
         enableCardToggle: false,
+        enableAdminAccess: true,
         actions: [
           IconButton(
             tooltip: _filtroCategorie.isEmpty
