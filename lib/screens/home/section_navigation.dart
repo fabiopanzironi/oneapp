@@ -38,10 +38,12 @@ class SectionNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = config.primary, overflow = config.overflow;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     final index = primary.indexOf(selected);
     if (primary.length == 1) {
       return Material(
-        color: Colors.white,
+        color: dark ? scheme.surface : Colors.white,
         child: SafeArea(
           top: false,
           child: SizedBox(
@@ -76,12 +78,11 @@ class SectionNavigation extends StatelessWidget {
     }
     return NavigationBar(
       height: 68,
-      backgroundColor: Colors.white,
-      indicatorColor: kAppAccentSoft,
+      backgroundColor: dark ? scheme.surface : Colors.white,
+      indicatorColor: dark ? scheme.primaryContainer : kAppAccentSoft,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      selectedIndex: index < 0
-          ? (overflow.isEmpty ? 0 : primary.length)
-          : index,
+      selectedIndex:
+          index < 0 ? (overflow.isEmpty ? 0 : primary.length) : index,
       onDestinationSelected: (index) => _select(context, index),
       destinations: [
         for (final section in primary)
@@ -109,28 +110,28 @@ class _MoreSections extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: const OneAppTopHeader(titleText: 'Altro', showSettings: false),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        for (final section in config.overflow)
-          Card(
-            color: current == section ? kAppAccentSoft : Colors.white,
-            child: ListTile(
-              leading: SectionIcon(
-                section: section,
-                assetPath: config.iconFor(section),
-                size: 32,
-                color: kAppPrimary,
+        appBar: const OneAppTopHeader(titleText: 'Altro', showSettings: false),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            for (final section in config.overflow)
+              Card(
+                color: current == section ? kAppAccentSoft : Colors.white,
+                child: ListTile(
+                  leading: SectionIcon(
+                    section: section,
+                    assetPath: config.iconFor(section),
+                    size: 32,
+                    color: kAppPrimary,
+                  ),
+                  title: Text(config.labelFor(section)),
+                  trailing: Icon(
+                    current == section ? Icons.check : Icons.chevron_right,
+                  ),
+                  onTap: () => Navigator.pop(context, section),
+                ),
               ),
-              title: Text(config.labelFor(section)),
-              trailing: Icon(
-                current == section ? Icons.check : Icons.chevron_right,
-              ),
-              onTap: () => Navigator.pop(context, section),
-            ),
-          ),
-      ],
-    ),
-  );
+          ],
+        ),
+      );
 }

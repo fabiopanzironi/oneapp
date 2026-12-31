@@ -5,6 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.google.gms.google-services")
 }
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -37,7 +38,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         // Versione pubblica Ainapp a quattro componenti.
-        versionName = "26.12.30.06"
+        versionName = "26.12.31.03"
     }
 
     signingConfigs {

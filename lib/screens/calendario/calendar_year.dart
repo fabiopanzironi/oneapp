@@ -3,134 +3,129 @@ part of 'calendario_screen.dart';
 mixin _CalendarYear on _CalendarStateBase {
   @override
   Widget _buildVistaAnnoGoogle() {
-    final oggi = DateTime.now();
-
-    return Column(
+    final today = DateTime.now();
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                onPressed: () => _cambiaAnno(-1),
-                icon: const Icon(Icons.chevron_left),
-                tooltip: 'Anno precedente',
-              ),
-              Text(
+        Row(
+          children: [
+            Expanded(
+              child: Text(
                 '$_annoCorrente',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  color: _ink,
+                ),
               ),
-              IconButton(
-                onPressed: () => _cambiaAnno(1),
-                icon: const Icon(Icons.chevron_right),
-                tooltip: 'Anno successivo',
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.fromLTRB(10, 4, 10, 20),
-            itemCount: 12,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 8,
-              childAspectRatio: 0.76,
             ),
-            itemBuilder: (context, index) {
-              final mese = index + 1;
-              final nomeMese = _mesiIt[mese - 1];
-              final eventiMese = _eventiDelMese(_annoCorrente, mese);
-              final isMeseCorrente =
-                  oggi.year == _annoCorrente && oggi.month == mese;
-
-              return InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  setState(() {
-                    _meseCorrente = DateTime(_annoCorrente, mese, 1);
-                    _giornoSelezionato = DateTime(_annoCorrente, mese, 1);
-                    _modalita = _ModalitaCalendario.calendario;
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isMeseCorrente ? const Color(0xFF1A73E8) : Colors.grey.shade300,
-                      width: isMeseCorrente ? 1.4 : 0.8,
-                    ),
+            IconButton(
+              onPressed: () => _cambiaAnno(-1),
+              tooltip: 'Anno precedente',
+              icon: Icon(Icons.chevron_left, color: _ink),
+            ),
+            IconButton(
+              onPressed: () => _cambiaAnno(1),
+              tooltip: 'Anno successivo',
+              icon: Icon(Icons.chevron_right, color: _ink),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (_, constraints) {
+            final columns = constraints.maxWidth >= 540 ? 3 : 2;
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                childAspectRatio: 1.03,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+              ),
+              itemCount: 12,
+              itemBuilder: (_, i) {
+                final month = i + 1;
+                final current =
+                    today.year == _annoCorrente && today.month == month;
+                final events = _eventiDelMese(_annoCorrente, month);
+                return Material(
+                  color: _panel,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: current ? _accent : _line),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => setState(() {
+                      _meseCorrente = DateTime(_annoCorrente, month);
+                      _giornoSelezionato = DateTime(_annoCorrente, month, 1);
+                      _modalita = _ModalitaCalendario.calendario;
+                    }),
+                    child: Padding(
+                      padding: const EdgeInsets.all(9),
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: Text(
-                              nomeMese,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                                color: isMeseCorrente
-                                    ? const Color(0xFF1A73E8)
-                                    : Colors.black87,
-                              ),
-                            ),
-                          ),
-                          if (eventiMese.isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE3F2FD),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '${eventiMese.length}',
-                                style: const TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                  color: kAppPrimary,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _mesiIt[i],
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: current ? _accent : _ink,
+                                    fontSize: 13,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: _inizialiSettimana
-                            .map(
-                              (iniz) => Expanded(
-                                child: Center(
-                                  child: Text(
-                                    iniz,
-                                    style: const TextStyle(
-                                      fontSize: 8,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.black54,
+                              if (events.isNotEmpty)
+                                Text(
+                                  '${events.length}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: _accent,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              for (final day in _inizialiSettimana)
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      day,
+                                      style: TextStyle(
+                                        color: _muted,
+                                        fontSize: 9,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            )
-                            .toList(),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Expanded(
+                            child: _buildMiniGrigliaMese(
+                              _annoCorrente,
+                              month,
+                              today,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Expanded(
-                        child: _buildMiniGrigliaMese(_annoCorrente, mese, oggi),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            );
+          },
         ),
       ],
     );
@@ -138,66 +133,62 @@ mixin _CalendarYear on _CalendarStateBase {
 
   @override
   Widget _buildMiniGrigliaMese(int anno, int mese, DateTime oggi) {
-    final primoGiorno = DateTime(anno, mese, 1);
-    final giorniNelMese = DateTime(anno, mese + 1, 0).day;
-    final offsetInizio = primoGiorno.weekday - 1;
-
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: 42,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 7,
-        mainAxisSpacing: 1,
-        crossAxisSpacing: 1,
-      ),
-      itemBuilder: (context, idx) {
-        final giornoNum = idx - offsetInizio + 1;
-        if (giornoNum < 1 || giornoNum > giorniNelMese) {
-          return const SizedBox.shrink();
-        }
-
-        final dataCella = DateTime(anno, mese, giornoNum);
-        final isOggi = _stessoGiorno(dataCella, oggi);
-        final eventi = _eventiDelGiorno(dataCella);
-        final haEventi = eventi.isNotEmpty;
-
-        Color? bgColore;
-        Color testoColore = Colors.black87;
-
-        if (isOggi) {
-          bgColore = const Color(0xFF1A73E8);
-          testoColore = Colors.white;
-        } else if (haEventi) {
-          bgColore = _coloreEvento(eventi.first).withValues(alpha: 0.22);
-          testoColore = Colors.black87;
-        }
-
-        return GestureDetector(
-          onTap: () {
-            setState(() {
-              _meseCorrente = DateTime(anno, mese, 1);
-              _giornoSelezionato = dataCella;
-              _modalita = _ModalitaCalendario.calendario;
-            });
-            _mostraPopupAttivitaGiorno(dataCella);
-          },
-          child: Container(
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: bgColore,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              '$giornoNum',
-              style: TextStyle(
-                fontSize: 8.5,
-                fontWeight: (isOggi || haEventi) ? FontWeight.bold : FontWeight.normal,
-                color: testoColore,
-              ),
+    final first = DateTime(anno, mese);
+    final count = DateTime(anno, mese + 1, 0).day;
+    final start = first.weekday - 1;
+    return Column(
+      children: [
+        for (var row = 0; row < 6; row++)
+          Expanded(
+            child: Row(
+              children: [
+                for (var col = 0; col < 7; col++)
+                  Expanded(
+                    child: _miniDay(
+                      row * 7 + col - start + 1,
+                      count,
+                      anno,
+                      mese,
+                      oggi,
+                    ),
+                  ),
+              ],
             ),
           ),
-        );
-      },
+      ],
+    );
+  }
+
+  Widget _miniDay(int n, int count, int year, int month, DateTime today) {
+    if (n < 1 || n > count) return const SizedBox.shrink();
+    final day = DateTime(year, month, n);
+    final events = _eventiDelGiorno(day);
+    final isToday = _stessoGiorno(day, today);
+    return Center(
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: isToday
+              ? const Color(0xFF1565C0)
+              : events.isEmpty
+                  ? Colors.transparent
+                  : _coloreEvento(events.first).withValues(alpha: .23),
+          shape: BoxShape.circle,
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '$n',
+            style: TextStyle(
+              fontSize: 10,
+              color: isToday ? Colors.white : _ink,
+              fontWeight: events.isNotEmpty || isToday
+                  ? FontWeight.w700
+                  : FontWeight.normal,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,87 +1,165 @@
 import 'dart:io';
-
 import 'package:ainapp/models/scadenza.dart';
-import 'package:ainapp/screens/settings/settings_screen.dart';
 import 'package:ainapp/services/database/database_helper.dart';
-import 'package:ainapp/services/registration/registration_client.dart';
 import 'package:ainapp/services/registration/registration_service.dart';
 import 'package:ainapp/widgets/account/account_settings_dialog.dart';
-import 'package:ainapp/widgets/account/registration_unlock_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class FakeAccountClient implements AccountClient {
+  @override
+  AccountProfile? profile;
+  int mailCalls = 0, resetCalls = 0, createCalls = 0;
+  bool mailFails = false, verifiedOnRefresh = false;
+  @override
+  Future<void> initialize() async {}
+  @override
+  Future<void> create(String name, String email, String password) async {
+    createCalls++;
+    profile =
+        AccountProfile(uid: 'test', email: email, name: name, verified: false);
+  }
+
+  @override
+  Future<void> signIn(String email, String password) =>
+      create('Test User', email, password);
+  @override
+  Future<void> refresh() async {
+    final old = profile;
+    if (old != null && verifiedOnRefresh) {
+      profile = AccountProfile(
+          uid: old.uid, email: old.email, name: old.name, verified: true);
+    }
+  }
+
+  @override
+  Future<void> sendVerification() async {
+    mailCalls++;
+    if (mailFails) throw const RegistrationException('Errore di rete');
+  }
+
+  @override
+  Future<void> resetPassword(String email) async {
+    resetCalls++;
+  }
+
+  @override
+  Future<void> updateName(String name) async {
+    final old = profile!;
+    profile = AccountProfile(
+        uid: old.uid, email: old.email, name: name, verified: old.verified);
+  }
+
+  @override
+  Future<void> changeEmail(String email, String password) async {}
+  @override
+  Future<void> signOut() async {
+    profile = null;
+  }
+
+  @override
+  Future<void> delete(String password) => signOut();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  test('Nessun invito o blocco a qualsiasi numero di attività completate',
-      () async {
-    SharedPreferences.setMockInitialValues({});
-    final registration = RegistrationService.instance;
-    expect(RegistrationService.enabled, isFalse);
-    await registration.load();
-    await registration.markThreeMonthPopupShown();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('La registrazione è facoltativa senza limite di attività', () async {
+    final service = RegistrationService(client: FakeAccountClient());
+    await service.load();
     for (final count in [0, 1, 2, 3, 10, 100, 10000]) {
-      expect(await registration.claimRegistrationInvitation(count), isFalse);
+      expect(await service.claimRegistrationInvitation(count), isFalse);
     }
-    expect(await registration.shouldShowThreeMonthPostSplashPopup(), isFalse);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getKeys(), isEmpty);
+    expect(await service.shouldShowThreeMonthPostSplashPopup(), isFalse);
+    expect(service.isRegistered, isFalse);
   });
-
   test(
-      'Servizio email sospeso: richieste e verifiche rifiutate prima di modificare il profilo',
+      'Vecchia verifica OTP non concede identità Firebase e non rimuove dati locali',
       () async {
-    const existing = <String, Object>{
+    SharedPreferences.setMockInitialValues({
       'ainapp_email_verified_v2': true,
       'ainapp_reg_email': 'old@example.invalid',
-      'ainapp_reg_pending_challenge': 'previous',
-    };
-    SharedPreferences.setMockInitialValues(existing);
-    final service = RegistrationService.instance;
-    final suspended = throwsA(isA<RegistrationException>()
-        .having((e) => e.message, 'message', contains('sospeso')));
-    await expectLater(
-        const RegistrationClient().call('sendRegistrationCodeEmail', {}),
-        suspended);
-    await expectLater(
-        service.requestVerificationCode(
-            nome: 'Test', cognome: 'User', email: 'new@example.invalid'),
-        suspended);
-    await expectLater(
-        service.beginEmailChange(
-            nome: 'Test', cognome: 'User', newEmail: 'new@example.invalid'),
-        suspended);
-    await expectLater(service.verifyEmailChange('12345'), suspended);
-    await expectLater(
-        service.verifyAndCompleteRegistration('12345'), suspended);
-    await expectLater(
-        service.updateProfileOnly(nome: 'Test', cognome: 'User'), suspended);
+      'oneapp_custom_categories_v1': ['Casa']
+    });
+    final service = RegistrationService(client: FakeAccountClient());
+    await service.load();
+    expect(service.isRegistered, isFalse);
     final prefs = await SharedPreferences.getInstance();
-    expect({for (final key in prefs.getKeys()) key: prefs.get(key)}, existing);
+    expect(prefs.containsKey('ainapp_email_verified_v2'), isFalse);
+    expect(prefs.getStringList('oneapp_custom_categories_v1'), ['Casa']);
   });
-
-  testWidgets(
-      'Account e registrazione invisibili anche nella ricerca impostazioni',
+  test(
+      'Email fallita: account pendente, niente seconda creazione, limite reinvio',
+      () async {
+    final client = FakeAccountClient()..mailFails = true;
+    final service = RegistrationService(client: client);
+    await service.create(
+        nome: 'Test',
+        cognome: 'User',
+        email: 'test@example.invalid',
+        password: 'a-safe-test-password');
+    await expectLater(
+        service.sendVerification(), throwsA(isA<RegistrationException>()));
+    expect(service.isRegistered, isFalse);
+    expect(service.profile!.email, 'test@example.invalid');
+    expect(client.createCalls, 1);
+    await expectLater(
+        service.sendVerification(),
+        throwsA(isA<RegistrationException>()
+            .having((e) => e.message, 'message', contains('Attendi'))));
+    expect(client.mailCalls, 1);
+    await service.refresh();
+    expect(service.isRegistered, isFalse);
+    client.verifiedOnRefresh = true;
+    await service.refresh();
+    expect(service.isRegistered, isTrue);
+    await service.sendVerification();
+    expect(client.mailCalls, 1);
+    await service.delete('a-safe-test-password');
+    expect(service.profile, isNull);
+  });
+  test('Input non valido e limite recupero password anche tra istanze',
+      () async {
+    final client = FakeAccountClient();
+    final service = RegistrationService(client: client);
+    await expectLater(
+        service.create(
+            nome: 'Test',
+            cognome: 'User',
+            email: 'not-an-email',
+            password: 'short'),
+        throwsA(isA<RegistrationException>()));
+    expect(client.createCalls, 0);
+    expect(RegistrationService.validEmail('fabio@example.invalid'), isTrue);
+    expect(RegistrationService.validEmail('abc @example.invalid'), isFalse);
+    await service.resetPassword('test@example.invalid');
+    expect(client.resetCalls, 1);
+    await expectLater(
+        RegistrationService(client: client)
+            .resetPassword('another@example.invalid'),
+        throwsA(isA<RegistrationException>()));
+    expect(client.resetCalls, 1);
+  });
+  testWidgets('La schermata account si può chiudere senza registrarsi',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'ainapp_email_verified_v2': true});
-    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
-    expect(find.text('Account'), findsNothing);
-    expect(find.text('Profilo e registrazione'), findsNothing);
-    expect(find.text('Funzionalità'), findsOneWidget);
-    expect(find.text('Backup e ripristino'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'registrazione');
+    final client = FakeAccountClient();
+    final service = RegistrationService(client: client);
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (ctx) => Scaffold(
+                body: TextButton(
+                    onPressed: () => Navigator.of(ctx).push(MaterialPageRoute(
+                        builder: (_) => AccountSettingsPage(service: service))),
+                    child: const Text('Apri account'))))));
+    await tester.tap(find.text('Apri account'));
     await tester.pumpAndSettle();
-    expect(find.text('Nessuna impostazione trovata'), findsOneWidget);
-    final context = tester.element(find.byType(SettingsScreen));
-    expect(await showRegistrationUnlockDialog(context, asPage: true), isFalse);
-    expect(await showAccountSettingsPage(context), isFalse);
-    expect(await showAccountSettingsDialog(context), isFalse);
-    await showThreeMonthMilestoneDialog(context);
+    expect(find.text('Crea il tuo account'), findsOneWidget);
+    await tester.tap(find.text('Continua senza registrarti'));
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Apri account'), findsOneWidget);
+    expect(client.createCalls, 0);
   });
 
   test(

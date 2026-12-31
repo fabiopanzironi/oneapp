@@ -26,7 +26,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const String _dbName = 'ainapp_scadenze.db';
-  static const int _dbVersion = 16;
+  static const int _dbVersion = 17;
 
   Database? _db;
   final _opening = InFlight<Database>();
@@ -62,7 +62,8 @@ class DatabaseHelper {
     String table,
     String column,
     String typeDef,
-  ) => _DatabaseSchema(this)._addColumnIfMissing(db, table, column, typeDef);
+  ) =>
+      _DatabaseSchema(this)._addColumnIfMissing(db, table, column, typeDef);
 
   Future<Map<String, String>> _getTableColumns(Database db, String tableName) =>
       _DatabaseSchema(this)._getTableColumns(db, tableName);
@@ -73,9 +74,11 @@ class DatabaseHelper {
   Future<DbImportResult> importFromExternalDatabase(
     String externalPath, {
     bool replaceExisting = true,
-  }) => _DatabaseImport(
-    this,
-  ).importFromExternalDatabase(externalPath, replaceExisting: replaceExisting);
+  }) =>
+      _DatabaseImport(
+        this,
+      ).importFromExternalDatabase(externalPath,
+          replaceExisting: replaceExisting);
 
   Future<void> resetDatabase() async {
     await _opening.pending;
@@ -167,6 +170,11 @@ class DatabaseHelper {
         )
         .toList();
     final count = await db.transaction((txn) async {
+      final oldUsage = <String, int>{
+        for (final row in await txn.query('categorie'))
+          (row['nome'] as String).trim().toLowerCase():
+              row['usage_state'] as int? ?? 2,
+      };
       if (backup.currentFormat && replaceExisting) {
         await txn.delete('categorie');
       }
@@ -177,15 +185,31 @@ class DatabaseHelper {
         allowEmpty: backup.currentFormat,
       );
       for (final entry in backup.descriptions.entries) {
-        await txn.insert('categorie', {
-          'nome': entry.key.trim(),
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.insert(
+            'categorie',
+            {
+              'nome': entry.key.trim(),
+              'usage_state': backup.categoryUsage[entry.key] ?? 2,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore);
         await txn.update(
           'categorie',
           {'descrizione': entry.value},
           where: 'LOWER(nome) = LOWER(?)',
           whereArgs: [entry.key.trim()],
         );
+        final prior = oldUsage[entry.key.trim().toLowerCase()];
+        final incoming = backup.categoryUsage[entry.key] ?? 2;
+        final usage = prior == 1 || incoming == 1
+            ? 1
+            : prior == 2 || incoming == 2
+                ? 2
+                : 0;
+        if (usage != 0)
+          await txn.rawUpdate(
+            'UPDATE categorie SET usage_state=CASE WHEN usage_state=1 OR ?=1 THEN 1 ELSE 2 END WHERE LOWER(nome)=LOWER(?)',
+            [usage, entry.key.trim()],
+          );
       }
       await AppDataBackup.restoreExtras(
         txn,
@@ -237,7 +261,8 @@ class DatabaseHelper {
     final count = await db.transaction((txn) async {
       final rows = await txn.query(
         'scadenze',
-        where: 'deleted_at IS NULL AND eseguita=0 AND attiva=1 AND sveglia_attiva=1',
+        where:
+            'deleted_at IS NULL AND eseguita=0 AND attiva=1 AND sveglia_attiva=1',
       );
       final ids = rows
           .map((r) => Scadenza.fromMap(r))
@@ -304,7 +329,7 @@ class DatabaseHelper {
 
   Future<void> setCategoryDescription(String name, String description) async {
     final db = await database;
-    await _DatabaseCategories(this).insertCategoriaDb(name);
+    await _DatabaseCategories(this).insertCategoriaDb(name, usageState: 2);
     await db.update(
       'categorie',
       {'descrizione': description.trim()},
@@ -318,6 +343,10 @@ class DatabaseHelper {
       _DatabaseCategories(this).getCategorieDb();
   Future<void> insertCategoriaDb(String nome) =>
       _DatabaseCategories(this).insertCategoriaDb(nome);
+  Future<List<String>> neverUsedCategories() =>
+      _DatabaseCategories(this).neverUsedCategories();
+  Future<List<String>> deleteNeverUsedCategories(List<String> confirmed) =>
+      _DatabaseCategories(this).deleteNeverUsedCategories(confirmed);
   Future<bool> deleteCategoriaIfUnused(String nome) =>
       _DatabaseCategories(this).deleteCategoriaIfUnused(nome);
   Future<bool> renameCategoriaDb(String oldName, String newName) =>

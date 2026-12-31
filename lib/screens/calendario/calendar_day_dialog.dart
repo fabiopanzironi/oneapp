@@ -10,7 +10,7 @@ mixin _CalendarDayDialog on _CalendarStateBase {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: _background,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -52,10 +52,10 @@ mixin _CalendarDayDialog on _CalendarStateBase {
                         children: [
                           Text(
                             titoloGiorno,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16.5,
                               fontWeight: FontWeight.bold,
-                              color: Colors.black87,
+                              color: _ink,
                             ),
                           ),
                           Text(
@@ -64,10 +64,7 @@ mixin _CalendarDayDialog on _CalendarStateBase {
                                 : (eventi.length == 1
                                     ? '1 attività programmata'
                                     : '${eventi.length} attività programmate'),
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: Colors.black54,
-                            ),
+                            style: TextStyle(fontSize: 12.5, color: _muted),
                           ),
                         ],
                       ),
@@ -76,7 +73,10 @@ mixin _CalendarDayDialog on _CalendarStateBase {
                       style: FilledButton.styleFrom(
                         backgroundColor: kAppPrimary,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                       ),
                       onPressed: () async {
                         Navigator.of(ctx).pop();
@@ -87,7 +87,7 @@ mixin _CalendarDayDialog on _CalendarStateBase {
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      icon: const Icon(Icons.close),
+                      icon: Icon(Icons.close, color: _muted),
                       tooltip: 'Chiudi',
                       onPressed: () => Navigator.of(ctx).pop(),
                     ),
@@ -99,12 +99,16 @@ mixin _CalendarDayDialog on _CalendarStateBase {
                     padding: const EdgeInsets.symmetric(vertical: 28),
                     child: Column(
                       children: [
-                        Icon(Icons.event_available, size: 42, color: Colors.grey.shade400),
+                        Icon(
+                          Icons.event_available,
+                          size: 42,
+                          color: Colors.grey.shade400,
+                        ),
                         const SizedBox(height: 10),
-                        const Text(
+                        Text(
                           "Nessuna attività in questo giorno.\nPremi \"Nuova\" per aggiungerne una.",
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.black54, fontSize: 14),
+                          style: TextStyle(color: _muted, fontSize: 14),
                         ),
                       ],
                     ),

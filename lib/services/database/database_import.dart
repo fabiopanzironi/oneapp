@@ -5,7 +5,9 @@ class _DatabaseImport {
   final DatabaseHelper _owner;
   const _DatabaseImport(this._owner);
 
-  Future<DbSchemaCheckResult> inspectExternalDatabase(String externalPath) async {
+  Future<DbSchemaCheckResult> inspectExternalDatabase(
+    String externalPath,
+  ) async {
     _owner._ensureFfiInitialized();
     final localDb = await _owner.database;
     final extDb = await openDatabase(externalPath, readOnly: true);
@@ -20,13 +22,17 @@ class _DatabaseImport {
         final extCols = await _owner._getTableColumns(extDb, table);
 
         if (extCols.isEmpty) {
-          differences.add('Tabella "$table" assente nel database da importare.');
+          differences.add(
+            'Tabella "$table" assente nel database da importare.',
+          );
           continue;
         }
 
         for (final entry in localCols.entries) {
           if (!extCols.containsKey(entry.key)) {
-            differences.add('Tabella "$table": colonna locale "${entry.key}" assente nel file esterno.');
+            differences.add(
+              'Tabella "$table": colonna locale "${entry.key}" assente nel file esterno.',
+            );
           } else if (extCols[entry.key] != entry.value &&
               extCols[entry.key]!.isNotEmpty &&
               entry.value.isNotEmpty) {
@@ -38,7 +44,9 @@ class _DatabaseImport {
 
         for (final extCol in extCols.keys) {
           if (!localCols.containsKey(extCol)) {
-            differences.add('Tabella "$table": colonna extra "$extCol" presente nel file esterno (verrà ignorata).');
+            differences.add(
+              'Tabella "$table": colonna extra "$extCol" presente nel file esterno (verrà ignorata).',
+            );
           }
         }
       }
@@ -88,29 +96,47 @@ class _DatabaseImport {
     int importedCategorie = 0;
 
     try {
-      final localScadInfo = await localDb.rawQuery('PRAGMA table_info(scadenze)');
+      final localScadInfo = await localDb.rawQuery(
+        'PRAGMA table_info(scadenze)',
+      );
       final extScadCols = await _owner._getTableColumns(extDb, 'scadenze');
       final extCardCols = await _owner._getTableColumns(extDb, 'cards');
       final extCatCols = await _owner._getTableColumns(extDb, 'categorie');
       final extTaskCols = await _owner._getTableColumns(extDb, 'tasklists');
-      final extMeasurementCols = await _owner._getTableColumns(extDb, 'measurements');
-      final extMeasurements = extMeasurementCols.isEmpty ? <Measurement>[] :
-          (await extDb.query('measurements')).map(Measurement.fromMap).toList();
-      final extTasks = extTaskCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query(
-        'tasklists',
-        orderBy: extTaskCols.containsKey('manual_order')
-            ? 'manual_order IS NOT NULL ASC, manual_order ASC, created_at DESC, id DESC'
-            : 'created_at DESC, id DESC',
+      final extMeasurementCols = await _owner._getTableColumns(
+        extDb,
+        'measurements',
       );
+      final extMeasurements = extMeasurementCols.isEmpty
+          ? <Measurement>[]
+          : (await extDb.query('measurements'))
+              .map(Measurement.fromMap)
+              .toList();
+      final extTasks = extTaskCols.isEmpty
+          ? <Map<String, Object?>>[]
+          : await extDb.query(
+              'tasklists',
+              orderBy: extTaskCols.containsKey('manual_order')
+                  ? 'manual_order IS NOT NULL ASC, manual_order ASC, created_at DESC, id DESC'
+                  : 'created_at DESC, id DESC',
+            );
 
-      final extScadenzeRows =
-          extScadCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query('scadenze');
-      final extCardsRows =
-          extCardCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query('cards');
-      final extCatRows =
-          extCatCols.isEmpty ? <Map<String, Object?>>[] : await extDb.query('categorie');
+      final extScadenzeRows = extScadCols.isEmpty
+          ? <Map<String, Object?>>[]
+          : await extDb.query('scadenze');
+      final extCardsRows = extCardCols.isEmpty
+          ? <Map<String, Object?>>[]
+          : await extDb.query('cards');
+      final extCatRows = extCatCols.isEmpty
+          ? <Map<String, Object?>>[]
+          : await extDb.query('categorie');
 
       await localDb.transaction((txn) async {
+        final previousUsage = <String, int>{
+          for (final row in await txn.query('categorie'))
+            (row['nome'] as String).trim().toLowerCase():
+                row['usage_state'] as int? ?? 2,
+        };
         if (replaceExisting) {
           if (extScadCols.isNotEmpty) await txn.delete('scadenze');
           if (extCardCols.isNotEmpty) await txn.delete('cards');
@@ -127,17 +153,38 @@ class _DatabaseImport {
         // manual orders; duplicate ranks must not interleave the lists.
         var nextTaskRank = 0;
         if (!replaceExisting && extTasks.isNotEmpty) {
-          final current = await txn.query('tasklists', columns: ['id'],
-            orderBy: 'manual_order IS NOT NULL ASC, manual_order ASC, created_at DESC, id DESC');
+          final current = await txn.query(
+            'tasklists',
+            columns: ['id'],
+            orderBy:
+                'manual_order IS NOT NULL ASC, manual_order ASC, created_at DESC, id DESC',
+          );
           final batch = txn.batch();
           for (final row in current) {
-            batch.update('tasklists', {'manual_order': nextTaskRank++},
-              where: 'id = ?', whereArgs: [row['id']]);
+            batch.update(
+              'tasklists',
+              {'manual_order': nextTaskRank++},
+              where: 'id = ?',
+              whereArgs: [row['id']],
+            );
           }
           await batch.commit(noResult: true);
         }
         for (final row in extTasks) {
-          final mapped = <String, Object?>{for (final key in ['title', 'created_at', 'items', 'completed', 'deleted_at', 'image_path', 'background_color', 'foreground_color', 'manual_order']) if (row.containsKey(key)) key: row[key]};
+          final mapped = <String, Object?>{
+            for (final key in [
+              'title',
+              'created_at',
+              'items',
+              'completed',
+              'deleted_at',
+              'image_path',
+              'background_color',
+              'foreground_color',
+              'manual_order',
+            ])
+              if (row.containsKey(key)) key: row[key],
+          };
           if (!replaceExisting) mapped['manual_order'] = nextTaskRank++;
           await txn.insert('tasklists', mapped);
         }
@@ -145,10 +192,30 @@ class _DatabaseImport {
           final nome = (row['nome'] ?? row['name'] ?? '').toString().trim();
           if (nome.isEmpty) continue;
           await txn.insert(
-            'categorie',
-            {'nome': nome, if (row.containsKey('descrizione')) 'descrizione': row['descrizione']},
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
+              'categorie',
+              {
+                'nome': nome,
+                if (row.containsKey('descrizione'))
+                  'descrizione': row['descrizione'],
+                'usage_state': [0, 1, 2].contains(row['usage_state'])
+                    ? row['usage_state']
+                    : 2,
+              },
+              conflictAlgorithm: ConflictAlgorithm.ignore);
+          final incoming = [0, 1, 2].contains(row['usage_state'])
+              ? row['usage_state'] as int
+              : 2;
+          final prior = previousUsage[nome.toLowerCase()];
+          final usage = prior == 1 || incoming == 1
+              ? 1
+              : prior == 2 || incoming == 2
+                  ? 2
+                  : 0;
+          if (usage != 0)
+            await txn.rawUpdate(
+              'UPDATE categorie SET usage_state=CASE WHEN usage_state=1 OR ?=1 THEN 1 ELSE 2 END WHERE LOWER(nome)=LOWER(?)',
+              [usage, nome],
+            );
           importedCategorie++;
         }
 
@@ -156,7 +223,10 @@ class _DatabaseImport {
           'is_entrata': ['isEntrata', 'entrata'],
           'data_scadenza': ['dataScadenza', 'scadenza', 'data'],
           'sveglia_anticipo_attiva': ['svegliaAnticipoAttiva'],
-          'minuti_anticipo_sveglia': ['minutiAnticipoSveglia', 'giorniPreavviso'],
+          'minuti_anticipo_sveglia': [
+            'minutiAnticipoSveglia',
+            'giorniPreavviso',
+          ],
           'sveglia_attiva': ['svegliaAttiva'],
           'ora_sveglia': ['oraSveglia'],
           'serie_id': ['serieId'],
@@ -171,7 +241,11 @@ class _DatabaseImport {
             final colName = col['name']?.toString() ?? '';
             if (colName.isEmpty || colName == 'id') continue;
             final notNull = (col['notnull'] as int? ?? 0) == 1;
-            final val = _pickAliasedValue(row, colName, aliasMap[colName] ?? const []);
+            final val = _pickAliasedValue(
+              row,
+              colName,
+              aliasMap[colName] ?? const [],
+            );
 
             if (val != null) {
               mapped[colName] = val;
@@ -204,10 +278,11 @@ class _DatabaseImport {
           final cat = (mapped['categoria'] ?? '').toString().trim();
           if (cat.isNotEmpty) {
             await txn.insert(
-              'categorie',
-              {'nome': cat},
-              conflictAlgorithm: ConflictAlgorithm.ignore,
-            );
+                'categorie',
+                {
+                  'nome': cat,
+                },
+                conflictAlgorithm: ConflictAlgorithm.ignore);
           }
         }
 
@@ -216,7 +291,8 @@ class _DatabaseImport {
           if (nome.isEmpty) continue;
           final codice = (row['codice'] ?? row['code'] ?? '').toString();
           final imagePath = row['imagePath'] ?? row['image_path'];
-          final sortOrderRaw = row['sortOrder'] ?? row['sort_order'] ?? importedCards;
+          final sortOrderRaw =
+              row['sortOrder'] ?? row['sort_order'] ?? importedCards;
           final sortOrder = sortOrderRaw is int
               ? sortOrderRaw
               : int.tryParse(sortOrderRaw.toString()) ?? importedCards;
@@ -225,7 +301,9 @@ class _DatabaseImport {
             'nome': nome,
             'codice': codice,
             'imagePath': imagePath,
-            'attachmentPaths': row['attachmentPaths'] is String ? row['attachmentPaths'] : null,
+            'attachmentPaths': row['attachmentPaths'] is String
+                ? row['attachmentPaths']
+                : null,
             'sortOrder': sortOrder,
           });
           importedCards++;
@@ -243,5 +321,4 @@ class _DatabaseImport {
       await extDb.close();
     }
   }
-
 }

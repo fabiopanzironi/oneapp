@@ -1,4 +1,6 @@
+import '../../services/activities/dashboard_reschedule.dart';
 import 'dart:async';
+
 import '../../services/activities/activity_maps.dart';
 import '../../services/assets/asset_image_catalog.dart';
 import '../../widgets/attivita/stato_filter_bar.dart';
@@ -113,11 +115,12 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   DateTime _due(Scadenza s) {
     final parts = s.oraSveglia.split(':');
     return DateTime(
-        s.dataScadenza.year,
-        s.dataScadenza.month,
-        s.dataScadenza.day,
-        int.tryParse(parts.first) ?? 9,
-        parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0);
+      s.dataScadenza.year,
+      s.dataScadenza.month,
+      s.dataScadenza.day,
+      int.tryParse(parts.first) ?? 9,
+      parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+    );
   }
 
   List<Scadenza> _dashboardOrdered(Iterable<Scadenza> items) {
@@ -128,21 +131,27 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     }
 
     final ranked = items.where((s) => s.dashboardOrder != null).toList()
-      ..sort((a, b) => a.dashboardOrder! == b.dashboardOrder!
-          ? chronological(a, b)
-          : a.dashboardOrder!.compareTo(b.dashboardOrder!));
+      ..sort(
+        (a, b) => a.dashboardOrder! == b.dashboardOrder!
+            ? chronological(a, b)
+            : a.dashboardOrder!.compareTo(b.dashboardOrder!),
+      );
     final fresh = items.where((s) => s.dashboardOrder == null).toList()
       ..sort(chronological);
     for (final s in fresh) {
-      final position =
-          ranked.indexWhere((other) => chronological(s, other) < 0);
+      final position = ranked.indexWhere(
+        (other) => chronological(s, other) < 0,
+      );
       ranked.insert(position < 0 ? ranked.length : position, s);
     }
     return ranked;
   }
 
   Future<void> _reorderActivity(
-      Scadenza moving, int gap, List<Scadenza> filtered) async {
+    Scadenza moving,
+    int gap,
+    List<Scadenza> filtered,
+  ) async {
     if (_reordering || moving.id == null) return;
     final from = filtered.indexWhere((s) => s.id == moving.id);
     if (from < 0 || gap == from || gap == from + 1) return;
@@ -161,121 +170,140 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
               ? all.indexWhere((s) => s.id == before.id) + 1
               : all.length;
       all.insert(index < 0 ? all.length : index, moving);
-      // Anche se l’utente chiude la proposta data, la posizione viene salvata.
-      await DatabaseHelper.instance
-          .saveDashboardOrder(all.map((s) => s.id!).toList());
-      if (!mounted) return;
-      await _loadData();
-      if (!mounted) return;
-      final original = _due(moving);
-      final anchor = before != null
-          ? _due(before)
-          : after != null
-              ? _due(after)
-              : original;
-      DateTime proposed = DateTime(anchor.year, anchor.month, anchor.day,
-          original.hour, original.minute);
+      DateTime proposed =
+          proposeDashboardDate(moving, before: before, after: after);
       if (before == null && after == null) return;
       final accepted = await showDialog<DateTime>(
-          context: context,
-          builder: (ctx) => StatefulBuilder(
-              builder: (ctx, update) => Dialog(
-                    insetPadding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 24),
-                    backgroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(22)),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 430),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-                        child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Text("Confermare la data",
-                                  style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 12),
-                              Row(children: [
-                                SizedBox(
-                                    width: 30,
-                                    height: 30,
-                                    child: _leadingScadenza(moving)),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                    child: Text(moving.titolo,
-                                        style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w700)))
-                              ]),
-                              const SizedBox(height: 14),
-                              if (before != null)
-                                Text('Dopo: ${before.titolo}',
-                                    style: const TextStyle(
-                                        fontSize: 13, color: Colors.black54)),
-                              const SizedBox(height: 4),
-                              if (after != null)
-                                Text('Prima: ${after.titolo}',
-                                    style: const TextStyle(
-                                        fontSize: 13, color: Colors.black54)),
-                              const SizedBox(height: 18),
-                              OutlinedButton.icon(
-                                  icon:
-                                      const Icon(Icons.calendar_today_outlined),
-                                  label: Text(DateFormat('dd/MM/yyyy')
-                                      .format(proposed)),
-                                  onPressed: () async {
-                                    final selected = await showDatePicker(
-                                        context: ctx,
-                                        initialDate: proposed,
-                                        firstDate: DateTime(1900),
-                                        lastDate: DateTime(2100));
-                                    if (selected != null && ctx.mounted)
-                                      update(() => proposed = DateTime(
-                                          selected.year,
-                                          selected.month,
-                                          selected.day,
-                                          original.hour,
-                                          original.minute));
-                                  }),
-                              Text('Orario invariato: ${moving.oraSveglia}',
-                                  style:
-                                      const TextStyle(color: Colors.black54)),
-                              const SizedBox(height: 18),
-                              const Text(
-                                  'La posizione verrà mantenuta anche senza modificare la scadenza.',
-                                  style: TextStyle(
-                                      fontSize: 12.5, color: Colors.black54)),
-                              const SizedBox(height: 14),
-                              SizedBox(
-                                  height: 44,
-                                  child: FilledButton(
-                                      onPressed: () =>
-                                          Navigator.pop(ctx, proposed),
-                                      style: FilledButton.styleFrom(
-                                          backgroundColor:
-                                              const Color(0xFF1565C0)),
-                                      child: const Text('Conferma'))),
-                              const SizedBox(height: 6),
-                              TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: const Text('Annulla')),
-                            ]),
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => Dialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 24,
+            ),
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      "Confermare la data",
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  )));
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 30,
+                          height: 30,
+                          child: _leadingScadenza(moving),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            moving.titolo,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    if (before != null)
+                      Text(
+                        'Dopo: ${before.titolo}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    if (after != null)
+                      Text(
+                        'Prima: ${after.titolo}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(DateFormat('dd/MM/yyyy').format(proposed)),
+                      onPressed: () async {
+                        final selected = await showDatePicker(
+                          context: ctx,
+                          initialDate: proposed,
+                          firstDate: DateTime(
+                              proposed.year < 1900 ? proposed.year : 1900),
+                          lastDate: DateTime(
+                              proposed.year > 2100 ? proposed.year : 2100,
+                              12,
+                              31),
+                        );
+                        if (selected != null && ctx.mounted)
+                          update(
+                            () => proposed = DateTime(
+                                selected.year, selected.month, selected.day),
+                          );
+                      },
+                    ),
+                    Text(
+                      'Orario invariato: ${moving.oraSveglia}',
+                      style: const TextStyle(color: Colors.black54),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Conferma per salvare lo spostamento e la nuova data. L’orario rimane invariato.',
+                      style: TextStyle(fontSize: 12.5, color: Colors.black54),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      height: 44,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(ctx, proposed),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF1565C0),
+                        ),
+                        child: const Text('Conferma'),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Annulla'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
       if (!mounted || accepted == null) return;
-      final updated = moving.copyWith(dataScadenza: accepted, synced: false);
+      final updated = rescheduleDashboardDate(moving, accepted);
       await DatabaseHelper.instance.saveDashboardOrder(
-          all.map((s) => s.id!).toList(),
-          rescheduled: updated);
+        all.map((s) => s.id!).toList(),
+        rescheduled: updated,
+      );
       if (mounted) await _loadData();
     } catch (_) {
       if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Impossibile salvare lo spostamento.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossibile salvare lo spostamento.')),
+        );
     } finally {
       if (mounted) setState(() => _reordering = false);
     }
@@ -284,22 +312,24 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   Widget _dropGap(int gap, List<Scadenza> visible) {
     if (_draggedActivity == null) return const SizedBox.shrink();
     return DragTarget<Scadenza>(
-        onWillAcceptWithDetails: (d) {
-          final from = visible.indexWhere((s) => s.id == d.data.id);
-          return from >= 0 && gap != from && gap != from + 1 && !_reordering;
-        },
-        onAcceptWithDetails: (d) => _reorderActivity(d.data, gap, visible),
-        builder: (_, candidates, rejected) => AnimatedContainer(
-            duration: const Duration(milliseconds: 100),
-            height: 20,
-            alignment: Alignment.center,
-            child: Container(
-                height: candidates.isEmpty ? 2 : 5,
-                decoration: BoxDecoration(
-                    color: candidates.isEmpty
-                        ? Colors.blueGrey.shade100
-                        : kAppPrimary,
-                    borderRadius: BorderRadius.circular(4)))));
+      onWillAcceptWithDetails: (d) {
+        final from = visible.indexWhere((s) => s.id == d.data.id);
+        return from >= 0 && gap != from && gap != from + 1 && !_reordering;
+      },
+      onAcceptWithDetails: (d) => _reorderActivity(d.data, gap, visible),
+      builder: (_, candidates, rejected) => AnimatedContainer(
+        duration: const Duration(milliseconds: 100),
+        height: 20,
+        alignment: Alignment.center,
+        child: Container(
+          height: candidates.isEmpty ? 2 : 5,
+          decoration: BoxDecoration(
+            color: candidates.isEmpty ? Colors.blueGrey.shade100 : kAppPrimary,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      ),
+    );
   }
 
   Timer? _trashToastTimer;
@@ -316,8 +346,11 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     });
   }
 
-  void _showTrashToast(String message,
-      {VoidCallback? action, bool success = false}) {
+  void _showTrashToast(
+    String message, {
+    VoidCallback? action,
+    bool success = false,
+  }) {
     if (!mounted) return;
     _trashToastTimer?.cancel();
     setState(() {
@@ -329,10 +362,13 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
   }
 
   void _showMovedToast(Scadenza activity) {
-    _showTrashToast('Attività spostata nel cestino.', action: () {
-      _hideTrashToast();
-      unawaited(_restoreFromTrash(activity));
-    });
+    _showTrashToast(
+      'Attività spostata nel cestino.',
+      action: () {
+        _hideTrashToast();
+        unawaited(_restoreFromTrash(activity));
+      },
+    );
   }
 
   void _startTrashDrag(Scadenza activity) {
@@ -459,42 +495,54 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     final count = _scadenze.where((s) => s.hasExpiredAlarm(now)).length;
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      duration: const Duration(seconds: 6),
-      content: Text(count == 0
-          ? 'Nessuna sveglia scaduta attiva.'
-          : 'Disattivare tutte le sveglie già scadute ($count)?'),
-      action: count == 0
-          ? null
-          : SnackBarAction(
-              label: 'Disattiva',
-              onPressed: () async {
-                if (_disablingExpiredAlarms) return;
-                _disablingExpiredAlarms = true;
-                try {
-                  final changed = await DatabaseHelper.instance
-                      .disableExpiredAlarms(DateTime.now());
-                  await AlarmService.instance.syncAllAlarmsFromDb();
-                  if (!mounted) return;
-                  await _loadData();
-                  if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content: Text(AlarmService
-                                    .instance.androidError.value ==
-                                null
-                            ? '$changed sveglie scadute disattivate. Attività invariate.'
-                            : '$changed sveglie disattivate nel database. Verifica gli avvisi Android: aggiornamento non riuscito.'),
-                        duration: const Duration(seconds: 3)));
-                } catch (e) {
-                  if (mounted)
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        content:
-                            Text('Impossibile disattivare le sveglie: $e')));
-                } finally {
-                  _disablingExpiredAlarms = false;
-                }
-              }),
-    ));
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text(
+          count == 0
+              ? 'Nessuna sveglia scaduta attiva.'
+              : 'Disattivare tutte le sveglie già scadute ($count)?',
+        ),
+        action: count == 0
+            ? null
+            : SnackBarAction(
+                label: 'Disattiva',
+                onPressed: () async {
+                  if (_disablingExpiredAlarms) return;
+                  _disablingExpiredAlarms = true;
+                  try {
+                    final changed = await DatabaseHelper.instance
+                        .disableExpiredAlarms(DateTime.now());
+                    await AlarmService.instance.syncAllAlarmsFromDb();
+                    if (!mounted) return;
+                    await _loadData();
+                    if (mounted)
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            AlarmService.instance.androidError.value == null
+                                ? '$changed sveglie scadute disattivate. Attività invariate.'
+                                : '$changed sveglie disattivate nel database. Verifica gli avvisi Android: aggiornamento non riuscito.',
+                          ),
+                          duration: const Duration(seconds: 3),
+                        ),
+                      );
+                  } catch (e) {
+                    if (mounted)
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Impossibile disattivare le sveglie: $e',
+                          ),
+                        ),
+                      );
+                  } finally {
+                    _disablingExpiredAlarms = false;
+                  }
+                },
+              ),
+      ),
+    );
   }
 
   Future<void> _openNotificationHistory() async {
@@ -506,61 +554,72 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
         .map((e) => e['key'].toString())
         .toList();
     final selected = await showDialog<List<String>>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-              title: const Text('Notifiche e sveglie'),
-              content: SizedBox(
-                  width: 330,
-                  height: snapshot.isEmpty ? 65 : 300,
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text('${unread.length} avvisi non visti'),
-                    const SizedBox(height: 8),
-                    if (snapshot.isEmpty)
-                      const Text('Nessuna notifica ricevuta.'),
-                    if (snapshot.isNotEmpty)
-                      Flexible(
-                          child: ListView(shrinkWrap: true, children: [
-                        for (final row in snapshot)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(
-                                row['seen'] == true
-                                    ? Icons.check_circle_outline
-                                    : Icons.notifications_active_outlined,
-                                color: row['seen'] == true
-                                    ? Colors.grey
-                                    : kAppPrimary),
-                            title: Text(row['title']?.toString() ?? 'Avviso'),
-                            subtitle: Text(row['body']?.toString() ?? ''),
-                            trailing: row['seen'] == true
-                                ? null
-                                : IconButton(
-                                    tooltip: 'Segna come vista',
-                                    icon: const Icon(Icons.visibility_outlined),
-                                    onPressed: () => Navigator.pop(
-                                        ctx, [row['key'].toString()])),
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Notifiche e sveglie'),
+        content: SizedBox(
+          width: 330,
+          height: snapshot.isEmpty ? 65 : 300,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${unread.length} avvisi non visti'),
+              const SizedBox(height: 8),
+              if (snapshot.isEmpty) const Text('Nessuna notifica ricevuta.'),
+              if (snapshot.isNotEmpty)
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final row in snapshot)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(
+                            row['seen'] == true
+                                ? Icons.check_circle_outline
+                                : Icons.notifications_active_outlined,
+                            color:
+                                row['seen'] == true ? Colors.grey : kAppPrimary,
                           ),
-                      ])),
-                  ])),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Chiudi')),
-                FilledButton(
-                    onPressed: unread.isEmpty
-                        ? null
-                        : () => Navigator.pop(ctx, unread),
-                    child: const Text('Segna tutte come viste'))
-              ],
-            ));
+                          title: Text(row['title']?.toString() ?? 'Avviso'),
+                          subtitle: Text(row['body']?.toString() ?? ''),
+                          trailing: row['seen'] == true
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Segna come vista',
+                                  icon: const Icon(Icons.visibility_outlined),
+                                  onPressed: () => Navigator.pop(ctx, [
+                                    row['key'].toString(),
+                                  ]),
+                                ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Chiudi'),
+          ),
+          FilledButton(
+            onPressed: unread.isEmpty ? null : () => Navigator.pop(ctx, unread),
+            child: const Text('Segna tutte come viste'),
+          ),
+        ],
+      ),
+    );
     if (selected != null) {
       try {
         await AlarmService.instance.markNotificationsSeen(selected);
         await _refreshHistory();
       } catch (e) {
         if (mounted)
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text('Impossibile aggiornare le notifiche: $e')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Impossibile aggiornare le notifiche: $e')),
+          );
       }
     }
   }
@@ -584,8 +643,10 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
     _loadData(checkStartupMultiAlarm: true);
     _refreshHistory();
     if (AlarmService.instance.isAndroid)
-      _historyTimer =
-          Timer.periodic(const Duration(seconds: 3), (_) => _refreshHistory());
+      _historyTimer = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => _refreshHistory(),
+      );
   }
 
   @override
@@ -631,13 +692,19 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
 
   Future<void> _apriFiltroCategorie() async {
     FocusScope.of(context).unfocus();
-    final selected = await showDashboardCategoryFilter(context,
-        categories: _categoryFilterOptions, selected: _filtroCategorie);
+    final selected = await showDashboardCategoryFilter(
+      context,
+      categories: _categoryFilterOptions,
+      selected: _filtroCategorie,
+    );
     if (!mounted || selected == null) return;
     setState(() {
       _filtroCategorie = selected
-          .map((key) => dashboardCategoryKey(
-              CategoryService.instance.resolveRenamed(key)))
+          .map(
+            (key) => dashboardCategoryKey(
+              CategoryService.instance.resolveRenamed(key),
+            ),
+          )
           .where(_categoryFilterOptions.containsKey)
           .toSet();
     });
@@ -702,8 +769,9 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
       final catIcons = results[4] as Map<String, String>;
       final descriptions = <String, String>{};
       for (final cat in cats) {
-        descriptions[cat.toLowerCase()] =
-            await categoryService.getDescription(cat);
+        descriptions[cat.toLowerCase()] = await categoryService.getDescription(
+          cat,
+        );
       }
       if (!mounted || generation != _loadGeneration) return;
 
@@ -717,8 +785,10 @@ abstract class _DashboardStateBase extends State<DashboardScreen>
         _allertaMultiplaAvvio = allertaMultipla;
         final available = _categoryFilterOptions.keys.toSet();
         _filtroCategorie = _filtroCategorie
-            .map((key) =>
-                dashboardCategoryKey(categoryService.resolveRenamed(key)))
+            .map(
+              (key) =>
+                  dashboardCategoryKey(categoryService.resolveRenamed(key)),
+            )
             .where(available.contains)
             .toSet();
         _loading = false;

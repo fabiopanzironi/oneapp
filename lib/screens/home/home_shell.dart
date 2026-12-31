@@ -1,5 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../onboarding/intro_screen.dart';
+import '../../services/settings/calendar_theme_settings.dart';
 import '../../services/categories/category_service.dart';
 import '../../services/database/database_helper.dart';
 import '../../services/notifications/alarm_service.dart';
@@ -58,12 +63,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   void _startMessagePoll() {
     _messagePoll?.cancel();
-    _messagePoll = Timer.periodic(const Duration(minutes: 3), (_) {
+    _messagePoll = Timer.periodic(MessageDelivery.pollInterval, (_) {
       if (mounted) _checkUpdateUnlessAlarm(checkUpdate: false);
     });
   }
 
   Future<bool> _canShowRemote() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(AinappIntroScreen.seenKey) != true) return false;
     if (!mounted ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
         ModalRoute.of(context)?.isCurrent != true ||
@@ -81,17 +88,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!mounted ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
         return;
-      await _messageDelivery.check(context, canShow: () async {
-        final deadline = DateTime.now().add(const Duration(seconds: 20));
-        while (mounted &&
-            WidgetsBinding.instance.lifecycleState ==
-                AppLifecycleState.resumed &&
-            DateTime.now().isBefore(deadline)) {
-          if (await _canShowRemote()) return true;
-          await Future<void>.delayed(const Duration(milliseconds: 400));
-        }
-        return false;
-      });
+      await _messageDelivery.check(
+        context,
+        canShow: () async {
+          final deadline = DateTime.now().add(const Duration(seconds: 20));
+          while (mounted &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed &&
+              DateTime.now().isBefore(deadline)) {
+            if (await _canShowRemote()) return true;
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+          }
+          return false;
+        },
+      );
       if (checkUpdate && await _canShowRemote() && mounted)
         await UpdatePromptService.instance.checkAndShowIfAvailable(context);
     } finally {
@@ -122,11 +132,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openDatabase() async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => const SyncLanScreen(),
-      ),
-    );
+    await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const SyncLanScreen()));
     if (!mounted) return;
     _dbRefreshNotifier.value++;
     setState(() {});
@@ -153,25 +160,46 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           key: const ValueKey('dash_page'),
           onOpenSync: _openDatabase,
           onOpenCategories: _openCategorie,
-          refreshNotifier: _dbRefreshNotifier),
+          refreshNotifier: _dbRefreshNotifier,
+        ),
       AppSection.calendario => CalendarioScreen(
           key: const ValueKey('cal_page'),
           onOpenDatabase: _openDatabase,
-          refreshNotifier: _dbRefreshNotifier),
+          refreshNotifier: _dbRefreshNotifier,
+        ),
       AppSection.tasklist => const TasklistScreen(key: ValueKey('task_page')),
       AppSection.card => const CardsScreen(key: ValueKey('cards_page')),
-      AppSection.documenti =>
-        const CardsScreen(key: ValueKey('documents_page'), documents: true),
-      AppSection.misurazioni =>
-        const MeasurementsScreen(key: ValueKey('measurements_page')),
+      AppSection.documenti => const CardsScreen(
+          key: ValueKey('documents_page'),
+          documents: true,
+        ),
+      AppSection.misurazioni => const MeasurementsScreen(
+          key: ValueKey('measurements_page'),
+        ),
     };
     return Scaffold(
       body: page,
-      bottomNavigationBar: SectionNavigation(
-        config: config,
-        selected: _selected,
-        onSelected: (section) {
-          if (mounted) setState(() => _selected = section);
+      bottomNavigationBar: ValueListenableBuilder<bool>(
+        valueListenable: CalendarThemeSettings.dark,
+        builder: (context, dark, _) {
+          final isDark = _selected == AppSection.calendario && dark;
+          final child = SectionNavigation(
+            config: config,
+            selected: _selected,
+            onSelected: (section) {
+              if (mounted) setState(() => _selected = section);
+            },
+          );
+          return isDark
+              ? Theme(
+                  data: ThemeData(
+                      useMaterial3: true,
+                      colorScheme: ColorScheme.fromSeed(
+                          seedColor: const Color(0xFF1565C0),
+                          brightness: Brightness.dark,
+                          surface: const Color(0xFF171819))),
+                  child: child)
+              : child;
         },
       ),
     );

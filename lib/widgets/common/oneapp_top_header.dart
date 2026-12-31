@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+
 import '../../app/app_colors.dart';
 import '../../services/settings/unofficial_features_service.dart';
 import '../../screens/messages/message_admin_screen.dart';
+import '../../screens/settings/main_menu.dart';
 
 class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
   final String? subtitle;
@@ -31,6 +33,9 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final canPop = Navigator.of(context).canPop();
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final brandColor = dark ? scheme.primary : kAppPrimary;
 
     final title = Row(
       mainAxisSize: MainAxisSize.min,
@@ -61,9 +66,9 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
                 titleText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: kAppPrimary,
-                  fontSize: 23,
+                style: TextStyle(
+                  color: brandColor,
+                  fontSize: titleText.length > 18 ? 18 : 23,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
                   height: 1.05,
@@ -76,16 +81,16 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
     );
 
     return AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: kAppPrimary,
-      surfaceTintColor: Colors.white,
+      backgroundColor: scheme.surface,
+      foregroundColor: brandColor,
+      surfaceTintColor: scheme.surface,
       elevation: 0,
       scrolledUnderElevation: 0,
       toolbarHeight: kToolbarHeight + 8,
       titleSpacing: canPop ? 4 : 16,
       leading: canPop
           ? IconButton(
-              icon: const Icon(Icons.arrow_back, color: kAppPrimary),
+              icon: Icon(Icons.arrow_back, color: brandColor),
               onPressed: () {
                 if (onOpenDatabase != null) {
                   onOpenDatabase!();
@@ -104,9 +109,9 @@ class OneAppTopHeader extends StatelessWidget implements PreferredSizeWidget {
         ...?actions,
         if (showSettings)
           IconButton(
-            tooltip: 'Impostazioni',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.of(context).pushNamed('/settings'),
+            tooltip: 'Menu Ainapp',
+            icon: const Icon(Icons.menu),
+            onPressed: () => showAinappMenu(context),
           ),
       ],
     );
@@ -169,11 +174,14 @@ class _DashboardCardToggleState extends State<_DashboardCardToggle> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(
-          content: Text(
-              enabled ? 'Sezione Card attivata.' : 'Sezione Card nascosta.'),
-          duration: const Duration(seconds: 2),
-        ));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              enabled ? 'Sezione Card attivata.' : 'Sezione Card nascosta.',
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
     } finally {
       _toggling = false;
     }

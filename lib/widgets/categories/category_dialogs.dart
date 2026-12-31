@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import '../../services/assets/asset_image_catalog.dart';
 import '../../services/categories/category_service.dart';
+import '../../services/categories/category_order.dart';
 import '../common/oneapp_top_header.dart';
 
 part 'category_icon_picker.dart';
@@ -56,6 +57,11 @@ abstract class _CategoryDialogsBase {
   });
 }
 
-class CategoryDialogs extends _CategoryDialogsBase with _CategoryIconPicker, _CategoryEditor, _CategoryManagement, _CategoryDetail {
+class CategoryDialogs extends _CategoryDialogsBase
+    with
+        _CategoryIconPicker,
+        _CategoryEditor,
+        _CategoryManagement,
+        _CategoryDetail {
   CategoryDialogs(super.service);
 }

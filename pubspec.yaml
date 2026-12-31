@@ -1,10 +1,10 @@
 name: ainapp
 description: Gestione scadenze, categorie, card fedelta e sincronizzazione locale.
 publish_to: 'none'
-version: 26.12.30+26123006
+version: 26.12.31+26123103
 
 environment:
-  sdk: '>=3.2.0 <4.0.0'
+  sdk: '>=3.12.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -27,9 +27,8 @@ dependencies:
   open_filex: ^4.5.0
   package_info_plus: ^8.1.2
   in_app_update: ^4.2.5
-  # Decommenta queste due righe quando colleghi Firebase:
-  # firebase_core: ^3.6.0
-  # cloud_functions: ^5.1.3
+  firebase_core: 5.3.0
+  firebase_auth: 7.2.0
 
 dev_dependencies:
   flutter_test:

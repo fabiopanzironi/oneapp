@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../app/app_colors.dart';
 
 /// Category keys are normalized for legacy databases with different casing.
@@ -11,7 +12,10 @@ Map<String, String> dashboardCategoryOptions(Iterable<String> names) {
   final values = <String, String>{};
   for (final name in names) {
     final key = dashboardCategoryKey(name);
-    values.putIfAbsent(key, () => key.isEmpty ? 'Senza categoria' : name.trim());
+    values.putIfAbsent(
+      key,
+      () => key.isEmpty ? 'Senza categoria' : name.trim(),
+    );
   }
   return values;
 }
@@ -23,10 +27,7 @@ Future<Set<String>?> showDashboardCategoryFilter(
   required Map<String, String> categories,
   required Set<String> selected,
 }) {
-  final entries = categories.entries.toList()
-    ..sort((a, b) => a.key.isEmpty
-        ? (b.key.isEmpty ? 0 : 1)
-        : b.key.isEmpty ? -1 : a.key.compareTo(b.key));
+  final entries = categories.entries.toList();
   final draft = selected.intersection(categories.keys.toSet());
 
   return showModalBottomSheet<Set<String>>(
@@ -46,16 +47,29 @@ Future<Set<String>?> showDashboardCategoryFilter(
               children: [
                 Row(
                   children: [
-                    const Expanded(child: Text('Filtra per categoria',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
-                    TextButton(onPressed: draft.isEmpty ? null : () => update(draft.clear),
-                      child: const Text('Azzera')),
+                    const Expanded(
+                      child: Text(
+                        'Filtra per categoria',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: draft.isEmpty
+                          ? null
+                          : () => update(draft.clear),
+                      child: const Text('Azzera'),
+                    ),
                   ],
                 ),
                 const Divider(height: 1),
                 Expanded(
                   child: entries.isEmpty
-                      ? const Center(child: Text('Nessuna categoria disponibile'))
+                      ? const Center(
+                          child: Text('Nessuna categoria disponibile'),
+                        )
                       : ListView.builder(
                           itemCount: entries.length,
                           itemBuilder: (_, i) {
@@ -81,17 +95,22 @@ Future<Set<String>?> showDashboardCategoryFilter(
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(child: Text(draft.isEmpty
-                        ? 'Tutte le categorie'
-                        : '${draft.length} selezionate',
-                      style: const TextStyle(color: Colors.black54))),
+                    Expanded(
+                      child: Text(
+                        draft.isEmpty
+                            ? 'Tutte le categorie'
+                            : '${draft.length} selezionate',
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    ),
                     FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF1565C0),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                       ),
-                      onPressed: () => Navigator.pop(context, Set<String>.of(draft)),
+                      onPressed: () =>
+                          Navigator.pop(context, Set<String>.of(draft)),
                       child: const Text('Applica'),
                     ),
                   ],

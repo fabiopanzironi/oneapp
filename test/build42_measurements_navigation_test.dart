@@ -9,7 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('Misurazioni: disattivata per default; Altro conserva tutte le funzioni abilitate', () {
+  test(
+      'Misurazioni: disattivata per default; Altro conserva tutte le funzioni abilitate',
+      () {
     final defaults = NavigationConfig.defaults();
     expect(defaults.visible, [AppSection.dashboard, AppSection.calendario]);
     final three = NavigationConfig(AppSection.values, [
@@ -38,7 +40,8 @@ void main() {
 
   test('Configurazione precedente: Misurazioni rimane nascosta', () async {
     SharedPreferences.setMockInitialValues({
-      'ainapp_navigation_config_v1': '{"order":["dashboard","calendario","documenti"],"enabled":["dashboard","calendario","documenti"]}',
+      'ainapp_navigation_config_v1':
+          '{"order":["dashboard","calendario","documenti"],"enabled":["dashboard","calendario","documenti"]}',
     });
     final settings = NavigationSettings.instance;
     await settings.load();
@@ -115,7 +118,7 @@ void main() {
   });
 
   testWidgets(
-    'Ingranaggio apre Impostazioni come pagina; ricerca filtra la lista',
+    'Menu apre Impostazioni come pagina; ricerca filtra la lista',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -123,7 +126,11 @@ void main() {
           home: const Scaffold(appBar: OneAppTopHeader()),
         ),
       );
-      await tester.tap(find.byTooltip('Impostazioni'));
+      await tester.tap(find.byTooltip('Menu Ainapp'));
+      await tester.pumpAndSettle();
+      expect(find.text('Categorie'), findsOneWidget);
+      expect(find.text('Comunicazioni ricevute'), findsOneWidget);
+      await tester.tap(find.text('Impostazioni'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
@@ -134,7 +141,7 @@ void main() {
       expect(find.text('Categorie'), findsNothing);
       await tester.tap(find.byTooltip('Azzera ricerca'));
       await tester.pump();
-      expect(find.text('Categorie'), findsOneWidget);
+      expect(find.text('Backup e ripristino'), findsOneWidget);
     },
   );
 }

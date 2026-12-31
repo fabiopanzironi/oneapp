@@ -1,7 +1,10 @@
 import '../assets/asset_image_catalog.dart';
 import '../../widgets/categories/category_dialogs.dart';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../database/database_helper.dart';
 
 class PresetRemoveResult {
@@ -20,14 +23,19 @@ class CategoryService {
   CategoryService._();
   static final CategoryService instance = CategoryService._();
 
-  final Map<String,String> _renamed = {};
+  final Map<String, String> _renamed = {};
   String resolveRenamed(String oldName) {
-    var result=oldName;final seen=<String>{};
-    while(seen.add(result.toLowerCase()) && _renamed.containsKey(result.toLowerCase())) {result=_renamed[result.toLowerCase()]!;}
+    var result = oldName;
+    final seen = <String>{};
+    while (seen.add(result.toLowerCase()) &&
+        _renamed.containsKey(result.toLowerCase())) {
+      result = _renamed[result.toLowerCase()]!;
+    }
     return result;
   }
 
   static const String _prefsKey = 'oneapp_custom_categories_v1';
+  static const String _sortKey = 'ainapp_category_sort_v1';
   static const String _iconPrefix = 'oneapp_cat_icon_';
 
   static const List<MapEntry<String, String>> preset10Categories = [
@@ -46,21 +54,104 @@ class CategoryService {
   bool isAssetPath(String? path) => AssetImageCatalog.isAssetPath(path);
   String normalizePath(String path) => AssetImageCatalog.normalizePath(path);
 
-  Future<List<String>> getCategories() async {
+  Future<List<String>> getCategories({bool manualOrder = false}) async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getStringList(_prefsKey);
     final dbCats = await DatabaseHelper.instance.getCategorieDb();
 
-    final combined = <String>{};
+    final combined = <String, String>{};
     void addCleanNames(Iterable<String> names) {
       for (final name in names) {
         final clean = name.trim();
-        if (clean.isNotEmpty) combined.add(clean);
+        if (clean.isNotEmpty)
+          combined.putIfAbsent(clean.toLowerCase(), () => clean);
       }
     }
+
     addCleanNames(saved ?? const <String>[]);
     addCleanNames(dbCats);
-    return combined.toList();
+    final list = combined.values.toList();
+    final order = prefs.getString(_sortKey) ?? 'manual';
+    if (!manualOrder && order != 'manual') {
+      list.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      if (order == 'za') return list.reversed.toList();
+    }
+    return list;
+  }
+
+  Future<String> getSortMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final mode = prefs.getString(_sortKey);
+    return ['manual', 'az', 'za'].contains(mode) ? mode! : 'manual';
+  }
+
+  Future<void> setSortMode(String mode) async {
+    if (!['manual', 'az', 'za'].contains(mode)) throw ArgumentError.value(mode);
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setString(_sortKey, mode))
+      throw StateError('Ordine non salvato');
+    DatabaseHelper.instance.dbChangeNotifier.value++;
+  }
+
+  Future<void> saveManualOrder(List<String> categories) async {
+    final prefs = await SharedPreferences.getInstance();
+    final current = await getCategories(manualOrder: true);
+    final canonical = {for (final name in current) name.toLowerCase(): name};
+    final keys = categories.map((name) => name.trim().toLowerCase()).toList();
+    if (keys.toSet().length != keys.length ||
+        !setEquals(canonical.keys.toSet(), keys.toSet())) {
+      throw StateError('Categorie cambiate, ricarica l’elenco.');
+    }
+    final ordered = keys.map((key) => canonical[key]!).toList();
+    final oldOrder = prefs.getStringList(_prefsKey);
+    final oldMode = prefs.getString(_sortKey);
+    try {
+      if (!await prefs.setStringList(_prefsKey, ordered) ||
+          !await prefs.setString(_sortKey, 'manual')) {
+        throw StateError('Ordine non salvato');
+      }
+    } catch (_) {
+      // Preserve the previous state if the second preference write fails.
+      if (oldOrder == null) {
+        await prefs.remove(_prefsKey);
+      } else {
+        await prefs.setStringList(_prefsKey, oldOrder);
+      }
+      if (oldMode == null) {
+        await prefs.remove(_sortKey);
+      } else {
+        await prefs.setString(_sortKey, oldMode);
+      }
+      rethrow;
+    }
+    DatabaseHelper.instance.dbChangeNotifier.value++;
+  }
+
+  Future<List<String>> neverUsedCategories() async {
+    final eligible = (await DatabaseHelper.instance.neverUsedCategories())
+        .map((e) => e.toLowerCase())
+        .toSet();
+    return (await getCategories())
+        .where((e) => eligible.contains(e.toLowerCase()))
+        .toList();
+  }
+
+  Future<int> deleteNeverUsedCategories(List<String> confirmed) async {
+    final removed = await DatabaseHelper.instance.deleteNeverUsedCategories(
+      confirmed,
+    );
+    final keys = removed.map((e) => e.toLowerCase()).toSet();
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_prefsKey) ?? [];
+    await prefs.setStringList(
+      _prefsKey,
+      saved.where((e) => !keys.contains(e.toLowerCase())).toList(),
+    );
+    for (final key in keys) {
+      await prefs.remove('$_iconPrefix$key');
+    }
+    DatabaseHelper.instance.dbChangeNotifier.value++;
+    return removed.length;
   }
 
   Future<String?> getCategoryIcon(String categoryName) async {
@@ -76,7 +167,9 @@ class CategoryService {
     return null;
   }
 
-  Future<Map<String, String>> getAllCategoryIcons({Iterable<String>? categories}) async {
+  Future<Map<String, String>> getAllCategoryIcons({
+    Iterable<String>? categories,
+  }) async {
     final cats = categories ?? await getCategories();
     final map = <String, String>{};
     try {
@@ -110,22 +203,25 @@ class CategoryService {
   Future<bool> addCategory(String rawName, {String? iconPath}) async {
     final name = rawName.trim();
     if (name.isEmpty) return false;
-    final current = await getCategories();
+    final current = await getCategories(manualOrder: true);
     final exists = current.any((c) => c.toLowerCase() == name.toLowerCase());
     if (!exists) {
+      await DatabaseHelper.instance.insertCategoriaDb(name);
       current.add(name);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(_prefsKey, current);
     }
-    await DatabaseHelper.instance.insertCategoriaDb(name);
     if (iconPath != null) {
       await setCategoryIcon(name, iconPath);
     }
+    DatabaseHelper.instance.dbChangeNotifier.value++;
     return true;
   }
 
-  Future<String> getDescription(String name) => DatabaseHelper.instance.getCategoryDescription(name);
-  Future<void> setDescription(String name, String description) => DatabaseHelper.instance.setCategoryDescription(name, description);
+  Future<String> getDescription(String name) =>
+      DatabaseHelper.instance.getCategoryDescription(name);
+  Future<void> setDescription(String name, String description) =>
+      DatabaseHelper.instance.setCategoryDescription(name, description);
 
   Future<bool> updateCategory(
     String oldName,
@@ -137,16 +233,25 @@ class CategoryService {
     final newClean = rawNewName.trim();
     if (oldClean.isEmpty || newClean.isEmpty) return false;
 
-    final current = await getCategories();
+    final current = await getCategories(manualOrder: true);
     if (oldClean != newClean) {
-      final dup = current.any((c) => c.toLowerCase() != oldClean.toLowerCase() && c.toLowerCase() == newClean.toLowerCase());
+      final dup = current.any(
+        (c) =>
+            c.toLowerCase() != oldClean.toLowerCase() &&
+            c.toLowerCase() == newClean.toLowerCase(),
+      );
       if (dup) return false;
 
-      final dbOk = await DatabaseHelper.instance.renameCategoriaDb(oldClean, newClean);
+      final dbOk = await DatabaseHelper.instance.renameCategoriaDb(
+        oldClean,
+        newClean,
+      );
       if (!dbOk) return false;
       _renamed[oldClean.toLowerCase()] = newClean;
 
-      final idx = current.indexWhere((c) => c.toLowerCase() == oldClean.toLowerCase());
+      final idx = current.indexWhere(
+        (c) => c.toLowerCase() == oldClean.toLowerCase(),
+      );
       if (idx >= 0) {
         current[idx] = newClean;
       } else {
@@ -178,12 +283,14 @@ class CategoryService {
     final count = await countAssociatedActivities(clean);
     if (count > 0) return false;
 
-    final current = await getCategories();
+    if (!await DatabaseHelper.instance.deleteCategoriaIfUnused(clean))
+      return false;
+    final current = await getCategories(manualOrder: true);
     current.removeWhere((c) => c.toLowerCase() == clean.toLowerCase());
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(_prefsKey, current);
     await prefs.remove('$_iconPrefix${clean.toLowerCase()}');
-    await DatabaseHelper.instance.deleteCategoriaIfUnused(clean);
+    DatabaseHelper.instance.dbChangeNotifier.value++;
     return true;
   }
 
@@ -192,11 +299,22 @@ class CategoryService {
   Widget buildCategoryIconPreview(String? iconPath, {double size = 36}) =>
       _dialogs.buildCategoryIconPreview(iconPath, size: size);
 
-  Future<void> showAddCategoryDialog(BuildContext context, {ValueChanged<String>? onCreated}) =>
+  Future<void> showAddCategoryDialog(
+    BuildContext context, {
+    ValueChanged<String>? onCreated,
+  }) =>
       _dialogs.showAddCategoryDialog(context, onCreated: onCreated);
 
-  Future<void> showEditCategoryDialog(BuildContext context, {required String existingName, ValueChanged<String>? onUpdated}) =>
-      _dialogs.showEditCategoryDialog(context, existingName: existingName, onUpdated: onUpdated);
+  Future<void> showEditCategoryDialog(
+    BuildContext context, {
+    required String existingName,
+    ValueChanged<String>? onUpdated,
+  }) =>
+      _dialogs.showEditCategoryDialog(
+        context,
+        existingName: existingName,
+        onUpdated: onUpdated,
+      );
 
   Future<int> addPreset10Categories() async {
     int added = 0;
@@ -214,7 +332,11 @@ class CategoryService {
       if (count > 0) blockedBy.add('${entry.key} ($count)');
     }
     if (blockedBy.isNotEmpty) {
-      return PresetRemoveResult(blocked: true, blockedBy: blockedBy, removedCount: 0);
+      return PresetRemoveResult(
+        blocked: true,
+        blockedBy: blockedBy,
+        removedCount: 0,
+      );
     }
 
     int removed = 0;
@@ -222,19 +344,46 @@ class CategoryService {
       final ok = await deleteCategory(entry.key);
       if (ok) removed++;
     }
-    return PresetRemoveResult(blocked: false, blockedBy: const <String>[], removedCount: removed);
+    return PresetRemoveResult(
+      blocked: false,
+      blockedBy: const <String>[],
+      removedCount: removed,
+    );
   }
 
-  Future<void> showManageCategoriesDialog(BuildContext context, {VoidCallback? onChanged, bool asPage = false}) =>
-      _dialogs.showManageCategoriesDialog(context, onChanged: onChanged, asPage: asPage);
+  Future<void> showManageCategoriesDialog(
+    BuildContext context, {
+    VoidCallback? onChanged,
+    bool asPage = false,
+  }) =>
+      _dialogs.showManageCategoriesDialog(
+        context,
+        onChanged: onChanged,
+        asPage: asPage,
+      );
 
-  Future<void> showCategoryDetailDialog(BuildContext context, {required String categoryName, required int associatedCount, VoidCallback? onChanged}) =>
-      _dialogs.showCategoryDetailDialog(context, categoryName: categoryName, associatedCount: associatedCount, onChanged: onChanged);
+  Future<void> showCategoryDetailDialog(
+    BuildContext context, {
+    required String categoryName,
+    required int associatedCount,
+    VoidCallback? onChanged,
+  }) =>
+      _dialogs.showCategoryDetailDialog(
+        context,
+        categoryName: categoryName,
+        associatedCount: associatedCount,
+        onChanged: onChanged,
+      );
 
   Future<void> resetAllCategoriesStorage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final keys = prefs.getKeys().where((k) => k.contains('categor') || k.contains('preset_10_categories')).toList();
+      final keys = prefs
+          .getKeys()
+          .where(
+            (k) => k.contains('categor') || k.contains('preset_10_categories'),
+          )
+          .toList();
       for (final k in keys) {
         await prefs.remove(k);
       }

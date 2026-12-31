@@ -1,224 +1,160 @@
-import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../firebase/firebase_runtime.dart';
 import '../../utils/in_flight.dart';
 import 'registration_client.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-export 'registration_client.dart' show RegistrationException;
+export 'registration_client.dart'
+    show AccountProfile, AccountClient, RegistrationException;
 
+/// Optional Firebase account. No activities, files, tasks or settings are
+/// uploaded; nothing in the activity/database path depends on this service.
 class RegistrationService {
-  RegistrationService._();
-  static final RegistrationService instance = RegistrationService._();
+  RegistrationService({required AccountClient client}) : _client = client;
+  static final instance =
+      RegistrationService(client: FirebaseRegistrationClient());
 
-  static bool get enabled => RegistrationClient.enabled;
-  static const int threeMonthsDays = 90;
-  static const String _keyFirstLaunchAt = 'ainapp_first_launch_at';
-  static const String _keyThreeMonthPopupDismissed = 'ainapp_3m_popup_shown';
-  static const String _keyRegistered = 'ainapp_email_verified_v2';
-  static const String _keyNome = 'ainapp_reg_nome';
-  static const String _keyCognome = 'ainapp_reg_cognome';
-  static const String _keyEmail = 'ainapp_reg_email';
-  static const String _keyChallenge = 'ainapp_reg_pending_challenge';
-  static const String _keyRegisteredAt = 'ainapp_reg_verified_at';
-  static const String _keyHistoryJson = 'ainapp_reg_verified_history_json';
-
+  static bool get enabled => FirebaseRuntime.supported;
+  final AccountClient _client;
   final _loading = InFlight<void>();
-  static const _client = RegistrationClient();
-  bool _loaded = false;
-  bool _isRegistered = false;
-  bool _threeMonthPopupShown = false;
-  String _nome = '';
-  String _cognome = '';
-  String _email = '';
-  String? _pendingChallenge;
-  String? _registeredAt;
-  DateTime? _firstLaunchAt;
-  List<Map<String, String>> _history = [];
+  AccountProfile? get profile => _client.profile;
+  bool get isRegistered => profile?.verified == true;
 
-  bool get isRegistered => _isRegistered;
-  String get nome => _nome;
-  String get cognome => _cognome;
-  String get email => _email;
-  bool get hasPendingChallenge => (_pendingChallenge ?? '').isNotEmpty;
-  String? get registeredAt => _registeredAt;
-  DateTime? get firstLaunchAt => _firstLaunchAt;
-  List<Map<String, String>> get history => List.unmodifiable(
-      _history.map((item) => Map<String, String>.unmodifiable(item)));
-
-  Future<void> load() =>
-      !enabled || _loaded ? Future<void>.value() : _loading.run(_load);
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    _firstLaunchAt =
-        DateTime.tryParse(prefs.getString(_keyFirstLaunchAt) ?? '');
-    if (_firstLaunchAt == null) {
-      _firstLaunchAt = DateTime.now();
-      await prefs.setString(
-          _keyFirstLaunchAt, _firstLaunchAt!.toIso8601String());
-    }
-    _threeMonthPopupShown =
-        prefs.getBool(_keyThreeMonthPopupDismissed) ?? false;
-    _isRegistered = prefs.getBool(_keyRegistered) ?? false;
-    _nome = prefs.getString(_keyNome) ?? '';
-    _cognome = prefs.getString(_keyCognome) ?? '';
-    _email = prefs.getString(_keyEmail) ?? '';
-    _pendingChallenge = prefs.getString(_keyChallenge);
-    _registeredAt = prefs.getString(_keyRegisteredAt);
-    await prefs.remove('ainapp_reg_pending_code');
-    final rawHistory = prefs.getString(_keyHistoryJson);
-    if (rawHistory != null && rawHistory.isNotEmpty) {
-      try {
-        _history = (jsonDecode(rawHistory) as List)
-            .map((e) => Map<String, String>.from(e as Map))
-            .toList();
-      } catch (_) {
-        _history = [];
-      }
-    }
-    _loaded = true;
-  }
-
-  // L'uso di Ainapp non dipende più dal numero di attività completate.
-  // Mantiene la compatibilità con eventuali chiamanti precedenti.
+  // There is no activity milestone or limit of any kind.
   Future<bool> claimRegistrationInvitation(int completedCount) async => false;
+  Future<bool> shouldShowThreeMonthPostSplashPopup() async => false;
+  Future<void> markThreeMonthPopupShown() async {}
 
-  Future<bool> shouldShowThreeMonthPostSplashPopup() async {
-    if (!enabled) return false;
-    await load();
-    if (_threeMonthPopupShown || _firstLaunchAt == null) return false;
-    return DateTime.now().difference(_firstLaunchAt!).inDays >= threeMonthsDays;
+  Future<void> load() => _loading.run(() async {
+        await _client.initialize();
+        // Legacy OTP data does not represent an authenticated Firebase identity.
+        // Remove the obsolete local registration record, never activity data.
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          for (final key in prefs.getKeys().toList()) {
+            if (key.startsWith('ainapp_reg_') ||
+                key == 'ainapp_email_verified_v2') {
+              await prefs.remove(key);
+            }
+          }
+        } catch (_) {
+          // Local storage is not needed to authenticate.
+        }
+      });
+
+  static bool validEmail(String value) =>
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim()) &&
+      value.trim().length <= 254;
+
+  static String _email(String email) {
+    if (!validEmail(email)) {
+      throw const RegistrationException('Inserisci un indirizzo email valido.');
+    }
+    return email.trim();
   }
 
-  Future<void> markThreeMonthPopupShown() async {
-    if (!enabled) return;
-    await load();
-    final prefs = await SharedPreferences.getInstance();
-    _threeMonthPopupShown = true;
-    await prefs.setBool(_keyThreeMonthPopupDismissed, true);
+  static String _name(String name) {
+    final clean = name.trim();
+    if (clean.isEmpty || clean.length > 161) {
+      throw const RegistrationException('Inserisci nome e cognome validi.');
+    }
+    return clean;
   }
 
-  Future<void> requestVerificationCode({
+  Future<void> create({
     required String nome,
     required String cognome,
     required String email,
+    required String password,
   }) async {
-    RegistrationClient.requireEnabled();
-    await load();
-    final cleanNome = nome.trim();
-    final cleanCognome = cognome.trim();
-    final cleanEmail = email.trim().toLowerCase();
-    final result = await _client.call('sendRegistrationCodeEmail', {
-      'nome': cleanNome,
-      'cognome': cleanCognome,
-      'email': cleanEmail,
-    });
-    final challenge = result['challengeId'];
-    if (result['ok'] != true || challenge is! String || challenge.isEmpty) {
-      throw const RegistrationException('Invio del codice non confermato.');
+    if (nome.trim().isEmpty ||
+        cognome.trim().isEmpty ||
+        nome.trim().length > 80 ||
+        cognome.trim().length > 80) {
+      throw const RegistrationException('Inserisci nome e cognome validi.');
     }
-    final prefs = await SharedPreferences.getInstance();
-    _nome = cleanNome;
-    _cognome = cleanCognome;
-    _email = cleanEmail;
-    _pendingChallenge = challenge;
-    await prefs.setString(_keyNome, _nome);
-    await prefs.setString(_keyCognome, _cognome);
-    await prefs.setString(_keyEmail, _email);
-    await prefs.setString(_keyChallenge, challenge);
-  }
-
-  Future<void> updateProfileOnly({
-    required String nome,
-    required String cognome,
-  }) async {
-    RegistrationClient.requireEnabled();
-    await load();
-    final cleanNome = nome.trim();
-    final cleanCognome = cognome.trim();
-    final prefs = await SharedPreferences.getInstance();
-    _nome = cleanNome;
-    _cognome = cleanCognome;
-    await prefs.setString(_keyNome, _nome);
-    await prefs.setString(_keyCognome, _cognome);
-  }
-
-  Future<bool> beginEmailChange({
-    required String nome,
-    required String cognome,
-    required String newEmail,
-  }) async {
-    RegistrationClient.requireEnabled();
-    await load();
-    final cleanNome = nome.trim();
-    final cleanCognome = cognome.trim();
-    final cleanEmail = newEmail.trim().toLowerCase();
-    final emailChanged = cleanEmail != _email.trim().toLowerCase();
-
-    if (!emailChanged && _isRegistered) {
-      await updateProfileOnly(nome: cleanNome, cognome: cleanCognome);
-      return false;
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    _isRegistered = false;
-    _pendingChallenge = null;
-    await prefs.setBool(_keyRegistered, false);
-    await prefs.remove(_keyChallenge);
-
-    await requestVerificationCode(
-      nome: cleanNome,
-      cognome: cleanCognome,
-      email: cleanEmail,
-    );
-    return true;
-  }
-
-  Future<void> verifyEmailChange(String inputCode) async {
-    RegistrationClient.requireEnabled();
-    await load();
-    final cleanCode = inputCode.trim();
-    if (!hasPendingChallenge || !RegExp(r'^\d{5}$').hasMatch(cleanCode)) {
+    if (password.length < 6) {
       throw const RegistrationException(
-          'Richiedi e inserisci un codice a 5 cifre.');
+          'La password deve avere almeno 6 caratteri.');
     }
-    final result = await _client.call('verifyRegistrationCode', {
-      'email': _email,
-      'challengeId': _pendingChallenge,
-      'code': cleanCode,
-    });
-    if (result['ok'] != true) {
-      throw const RegistrationException('Verifica non riuscita.');
-    }
-    final prefs = await SharedPreferences.getInstance();
-    final nowIso = DateTime.now().toIso8601String();
-    _registeredAt = nowIso;
-    _history.add({
-      'nome': _nome,
-      'cognome': _cognome,
-      'email': _email,
-      'registeredAt': nowIso,
-    });
-    await prefs.setString(_keyRegisteredAt, nowIso);
-    await prefs.setString(_keyHistoryJson, jsonEncode(_history));
-    await prefs.setBool(_keyRegistered, true);
-    _isRegistered = true;
-    _pendingChallenge = null;
-    await prefs.remove(_keyChallenge);
+    await _client.create(
+        _name('${nome.trim()} ${cognome.trim()}'), _email(email), password);
   }
 
-  Future<void> verifyAndCompleteRegistration(String inputCode) async {
-    RegistrationClient.requireEnabled();
-    await load();
-    if (_isRegistered) return;
-    await verifyEmailChange(inputCode);
+  Future<void> signIn(String email, String password) async {
+    if (password.isEmpty) {
+      throw const RegistrationException('Inserisci la password.');
+    }
+    await _client.signIn(_email(email), password);
   }
 
-  Future<String> buildTrackingSummary() async {
-    await load();
-    if (_history.isEmpty) return 'Nessuna registrazione tracciata.';
-    return _history.asMap().entries.map((entry) {
-      final item = entry.value;
-      return '${entry.key + 1}. ${item['nome'] ?? ''} ${item['cognome'] ?? ''} - ${item['email'] ?? ''} (${item['registeredAt'] ?? ''})';
-    }).join('\n');
+  Future<void> refresh() => _client.refresh();
+  Future<void> updateName(String name) => _client.updateName(_name(name));
+  Future<void> signOut() => _client.signOut();
+  Future<void> delete(String password) => _client.delete(password);
+
+  static const mailCooldown = Duration(seconds: 60);
+  static const _mailPrefix = 'ainapp_auth_mail_last_';
+  final Map<String, DateTime> _attempts = {};
+  final Set<String> _sending = {};
+
+  Future<void> _mail(String purpose, Future<void> Function() send) async {
+    if (!_sending.add(purpose)) {
+      throw const RegistrationException('Invio già in corso.');
+    }
+    try {
+      final now = DateTime.now();
+      DateTime? last = _attempts[purpose];
+      SharedPreferences? prefs;
+      try {
+        prefs = await SharedPreferences.getInstance();
+        final millis = prefs.getInt('$_mailPrefix$purpose');
+        if (millis != null) {
+          final saved = DateTime.fromMillisecondsSinceEpoch(millis);
+          if (last == null || saved.isAfter(last)) last = saved;
+        }
+      } catch (_) {
+        // Rate limiting also remains enforced by Firebase itself.
+      }
+      if (last != null &&
+          !now.isBefore(last) &&
+          now.difference(last) < mailCooldown) {
+        final seconds = (mailCooldown - now.difference(last)).inSeconds + 1;
+        throw RegistrationException(
+            'Attendi $seconds secondi prima di richiedere un altro link.');
+      }
+      _attempts[purpose] = now;
+      try {
+        await prefs?.setInt('$_mailPrefix$purpose', now.millisecondsSinceEpoch);
+      } catch (_) {}
+      // Reserve the cooldown even when the network response is lost.
+      await send();
+    } finally {
+      _sending.remove(purpose);
+    }
+  }
+
+  Future<void> sendVerification() async {
+    if (profile == null) {
+      throw const RegistrationException('Accedi prima al tuo account.');
+    }
+    if (isRegistered) return;
+    await _mail('verify', _client.sendVerification);
+  }
+
+  Future<void> resetPassword(String email) async {
+    final value = _email(email);
+    await _mail('reset', () => _client.resetPassword(value));
+  }
+
+  Future<void> changeEmail(String email, String password) async {
+    final value = _email(email);
+    if (profile?.email.toLowerCase() == value.toLowerCase()) {
+      throw const RegistrationException(
+          'Inserisci un indirizzo diverso da quello attuale.');
+    }
+    if (password.isEmpty) {
+      throw const RegistrationException('Inserisci la password attuale.');
+    }
+    await _mail('change', () => _client.changeEmail(value, password));
   }
 }

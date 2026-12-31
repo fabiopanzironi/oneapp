@@ -1,6 +1,8 @@
 import '../../services/settings/activity_field_order_settings.dart';
 import '../../widgets/attivita/activity_reorderable_form.dart';
+
 import 'dart:async';
+
 import '../../services/settings/advance_notification_settings.dart';
 import '../../services/activities/activity_maps.dart';
 import '../../widgets/attivita/attivita_maps_section.dart';
@@ -8,6 +10,7 @@ import '../../widgets/attivita/attivita_maps_section.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+
 import '../../services/voice/voice_activity_parser.dart';
 import '../../services/voice/voice_input_settings.dart';
 import '../../services/activities/activity_image_selector.dart';
@@ -22,7 +25,9 @@ import '../../widgets/attivita/attivita_attachments_section.dart';
 import '../../widgets/attivita/attivita_extra_fields.dart';
 import '../../utils/attivita_form_utils.dart';
 import '../../widgets/attivita/attivita_image_picker.dart';
+
 import 'package:flutter/material.dart';
+
 import '../../app/app_colors.dart';
 import '../../models/scadenza.dart';
 import '../../models/monthly_weekday_recurrence.dart';
@@ -54,22 +59,28 @@ class _OccorrenzaOption {
 }
 
 class NuovaScadenzaScreen extends StatefulWidget {
+  final DateTime? initialDate;
   final String? sharedText;
   final List<String> sharedAttachments;
-  const NuovaScadenzaScreen({super.key,this.sharedText,this.sharedAttachments=const []});
+  const NuovaScadenzaScreen({
+    super.key,
+    this.sharedText,
+    this.sharedAttachments = const [],
+    this.initialDate,
+  });
 
   @override
   State<NuovaScadenzaScreen> createState() => _NuovaScadenzaScreenState();
 }
 
 const List<_OccorrenzaOption> _occorrenzaOptions = [
-    _OccorrenzaOption(id: '2', label: '2 occorrenze', numeroFisso: 2),
-    _OccorrenzaOption(id: '3', label: '3 occorrenze', numeroFisso: 3),
-    _OccorrenzaOption(id: '4', label: '4 occorrenze', numeroFisso: 4),
-    _OccorrenzaOption(id: '6_mesi', label: '6 mesi', mesiOrizzonte: 6),
-    _OccorrenzaOption(id: '1_anno', label: '1 anno', mesiOrizzonte: 12),
-    _OccorrenzaOption(id: '5_anni', label: '5 anni', mesiOrizzonte: 60),
-  ];
+  _OccorrenzaOption(id: '2', label: '2 occorrenze', numeroFisso: 2),
+  _OccorrenzaOption(id: '3', label: '3 occorrenze', numeroFisso: 3),
+  _OccorrenzaOption(id: '4', label: '4 occorrenze', numeroFisso: 4),
+  _OccorrenzaOption(id: '6_mesi', label: '6 mesi', mesiOrizzonte: 6),
+  _OccorrenzaOption(id: '1_anno', label: '1 anno', mesiOrizzonte: 12),
+  _OccorrenzaOption(id: '5_anni', label: '5 anni', mesiOrizzonte: 60),
+];
 
 abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   final _formKey = GlobalKey<FormState>();
@@ -111,15 +122,19 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
     super.initState();
     final now = DateTime.now();
     // Domani nel calendario locale, anche nei cambi di ora legale e di mese.
-    _dataScadenza = DateTime(now.year, now.month, now.day + 1);
-    final shared=widget.sharedText?.trim()??'';
-    if(shared.isNotEmpty) {
-      _noteCtrl.text=shared; _noteAperte=true;
-      final first=shared.split('\n').first.trim();
-      _titoloCtrl.text=first.length>80?first.substring(0,80):first;
+    _dataScadenza =
+        widget.initialDate ?? DateTime(now.year, now.month, now.day + 1);
+    final shared = widget.sharedText?.trim() ?? '';
+    if (shared.isNotEmpty) {
+      _noteCtrl.text = shared;
+      _noteAperte = true;
+      final first = shared.split('\n').first.trim();
+      _titoloCtrl.text = first.length > 80 ? first.substring(0, 80) : first;
     }
-    _allegatiPaths.addAll(widget.sharedAttachments.take(AllegatoAttivitaHelper.maxAllegati));
-    _allegatiAperti=_allegatiPaths.isNotEmpty;
+    _allegatiPaths.addAll(
+      widget.sharedAttachments.take(AllegatoAttivitaHelper.maxAllegati),
+    );
+    _allegatiAperti = _allegatiPaths.isNotEmpty;
     _loadCategories();
     unawaited(_loadAdvanceDefault());
   }
@@ -146,11 +161,14 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
       if (!mounted || text == null || text.trim().isEmpty) return;
       final old = _noteCtrl.text.trimRight();
       _noteCtrl.text = old.isEmpty ? text.trim() : '$old\n${text.trim()}';
-      _noteCtrl.selection = TextSelection.collapsed(offset: _noteCtrl.text.length);
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dettatura delle note non riuscita.')),
+      _noteCtrl.selection = TextSelection.collapsed(
+        offset: _noteCtrl.text.length,
       );
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Dettatura delle note non riuscita.')),
+        );
     } finally {
       if (mounted) setState(() => _voiceBusy = false);
     }
@@ -173,7 +191,9 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
     setState(() {
       _categorie = cats;
       _categoria = nextCat;
-      if (!_iconaPersonalizzataUtente && catIcon != null && catIcon.isNotEmpty) {
+      if (!_iconaPersonalizzataUtente &&
+          catIcon != null &&
+          catIcon.isNotEmpty) {
         _imagePath = catIcon;
       }
     });
@@ -191,7 +211,9 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
           _categoria = created;
           _categoriaSceltaUtente = true;
           if (!_iconaPersonalizzataUtente) {
-            _imagePath = (catIcon != null && catIcon.isNotEmpty) ? catIcon : null;
+            _imagePath = (catIcon != null && catIcon.isNotEmpty)
+                ? catIcon
+                : null;
           }
         });
       },
@@ -206,7 +228,8 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
         if (!mounted) return;
         setState(() {
           _categorie = cats;
-          if(_categoria != null && !cats.contains(_categoria)) _categoria=CategoryService.instance.resolveRenamed(_categoria!);
+          if (_categoria != null && !cats.contains(_categoria))
+            _categoria = CategoryService.instance.resolveRenamed(_categoria!);
           if (_categoria != null && !cats.contains(_categoria)) {
             _categoria = cats.isNotEmpty ? cats.first : null;
             _categoriaSceltaUtente = false;
@@ -241,19 +264,27 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
   }
 
   Future<void> _scegliAllegato({int? replaceIndex}) async {
-    if (replaceIndex == null && _allegatiPaths.length >= AllegatoAttivitaHelper.maxAllegati) {
+    if (replaceIndex == null &&
+        _allegatiPaths.length >= AllegatoAttivitaHelper.maxAllegati) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Puoi allegare al massimo 3 file per attività.')),
+        const SnackBar(
+          content: Text('Puoi allegare al massimo 3 file per attività.'),
+        ),
       );
       return;
     }
     try {
-      final saved = await AllegatoAttivitaHelper.scegliESalvaAllegato(context: context);
+      final saved = await AllegatoAttivitaHelper.scegliESalvaAllegato(
+        context: context,
+      );
       if (saved != null && mounted) {
         setState(() {
-          if (replaceIndex != null && replaceIndex >= 0 && replaceIndex < _allegatiPaths.length) {
+          if (replaceIndex != null &&
+              replaceIndex >= 0 &&
+              replaceIndex < _allegatiPaths.length) {
             _allegatiPaths[replaceIndex] = saved;
-          } else if (_allegatiPaths.length < AllegatoAttivitaHelper.maxAllegati) {
+          } else if (_allegatiPaths.length <
+              AllegatoAttivitaHelper.maxAllegati) {
             _allegatiPaths.add(saved);
           }
           _allegatiAperti = true;
@@ -261,9 +292,7 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -284,6 +313,4 @@ abstract class _NewActivityStateBase extends State<NuovaScadenzaScreen> {
 }
 
 class _NuovaScadenzaScreenState extends _NewActivityStateBase
-    with _NewActivityLayout,
-        _NewActivityPersistence,
-        _NewActivityVoice {}
+    with _NewActivityLayout, _NewActivityPersistence, _NewActivityVoice {}

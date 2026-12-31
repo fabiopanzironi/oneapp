@@ -65,9 +65,11 @@ class _DatabaseSchema {
           CREATE TABLE categorie (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             nome TEXT NOT NULL UNIQUE,
-            descrizione TEXT
+            descrizione TEXT,
+            usage_state INTEGER NOT NULL DEFAULT 0
           )
         ''');
+        await _createCategoryUsageTriggers(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 16) await _createMeasurements(db);
@@ -163,12 +165,27 @@ class _DatabaseSchema {
         }
         if (oldVersion < 10) {
           await _createTasklists(db);
-          await _addColumnIfMissing(db, 'scadenze', 'dashboard_order', 'INTEGER');
+          await _addColumnIfMissing(
+            db,
+            'scadenze',
+            'dashboard_order',
+            'INTEGER',
+          );
         }
         if (oldVersion < 11) {
           await _addColumnIfMissing(db, 'tasklists', 'image_path', 'TEXT');
-          await _addColumnIfMissing(db, 'tasklists', 'background_color', 'INTEGER NOT NULL DEFAULT 4294967295');
-          await _addColumnIfMissing(db, 'tasklists', 'foreground_color', 'INTEGER NOT NULL DEFAULT 4280361249');
+          await _addColumnIfMissing(
+            db,
+            'tasklists',
+            'background_color',
+            'INTEGER NOT NULL DEFAULT 4294967295',
+          );
+          await _addColumnIfMissing(
+            db,
+            'tasklists',
+            'foreground_color',
+            'INTEGER NOT NULL DEFAULT 4280361249',
+          );
         }
         if (oldVersion < 14) {
           await _createDocuments(db);
@@ -186,8 +203,41 @@ class _DatabaseSchema {
         if (oldVersion < 12) {
           await _addColumnIfMissing(db, 'tasklists', 'manual_order', 'INTEGER');
         }
+        if (oldVersion < 17) {
+          // Older releases did not retain history after permanent deletion.
+          await _addColumnIfMissing(
+            db,
+            'categorie',
+            'usage_state',
+            'INTEGER NOT NULL DEFAULT 2',
+          );
+          await db.execute(
+            "UPDATE categorie SET usage_state=1 WHERE EXISTS (SELECT 1 FROM scadenze WHERE LOWER(TRIM(categoria))=LOWER(TRIM(nome)))",
+          );
+          await _createCategoryUsageTriggers(db);
+        }
       },
     );
+  }
+
+  Future<void> _createCategoryUsageTriggers(Database db) async {
+    // All activity writes, including imports and recurring activities, are tracked.
+    for (final event in ['INSERT', 'UPDATE OF categoria']) {
+      final name = event == 'INSERT' ? 'insert' : 'update';
+      await db.execute("""
+        CREATE TRIGGER IF NOT EXISTS category_usage_$name
+        AFTER $event ON scadenze
+        WHEN LENGTH(TRIM(NEW.categoria)) > 0
+        BEGIN
+          INSERT INTO categorie(nome, usage_state)
+          SELECT TRIM(NEW.categoria), 1
+          WHERE NOT EXISTS (SELECT 1 FROM categorie
+            WHERE LOWER(TRIM(nome)) = LOWER(TRIM(NEW.categoria)));
+          UPDATE categorie SET usage_state=1
+            WHERE LOWER(TRIM(nome))=LOWER(TRIM(NEW.categoria));
+        END
+      """);
+    }
   }
 
   Future<void> _createMeasurements(Database db) async {
@@ -204,7 +254,9 @@ class _DatabaseSchema {
         attachments TEXT NOT NULL DEFAULT '[]'
       )
     ''');
-    await db.execute('CREATE INDEX IF NOT EXISTS measurements_kind_date ON measurements(kind, recorded_at DESC)');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS measurements_kind_date ON measurements(kind, recorded_at DESC)',
+    );
   }
 
   Future<void> _createDocuments(Database db) async {
@@ -221,8 +273,11 @@ class _DatabaseSchema {
   }
 
   Future<void> _createTasklists(Database db) async {
-    await db.execute("CREATE TABLE IF NOT EXISTS tasklists (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, created_at TEXT NOT NULL, items TEXT NOT NULL DEFAULT '[]', completed INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, image_path TEXT, background_color INTEGER NOT NULL DEFAULT 4294967295, foreground_color INTEGER NOT NULL DEFAULT 4280361249, manual_order INTEGER)");
+    await db.execute(
+      "CREATE TABLE IF NOT EXISTS tasklists (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, created_at TEXT NOT NULL, items TEXT NOT NULL DEFAULT '[]', completed INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, image_path TEXT, background_color INTEGER NOT NULL DEFAULT 4294967295, foreground_color INTEGER NOT NULL DEFAULT 4280361249, manual_order INTEGER)",
+    );
   }
+
   Future<void> _addColumnIfMissing(
     Database db,
     String table,

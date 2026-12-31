@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../services/settings/calendar_theme_settings.dart';
 
 import '../../app/app_colors.dart';
 import '../../models/scadenza.dart';
@@ -39,8 +40,6 @@ class CalendarioScreen extends StatefulWidget {
 }
 
 const Color _rossoScadutaBordo = Color(0xFFC62828);
-
-const Color _rosaScadutaSfondo = Color(0xFFFFEBEE);
 
 const List<String> _giorniSettimana = [
   'Lun',
@@ -83,6 +82,42 @@ abstract class _CalendarStateBase extends State<CalendarioScreen> {
   List<Scadenza> _scadenze = [];
   Map<String, String> _categoryIcons = {};
   bool _loading = true;
+  bool _dark = false;
+  Color get _background =>
+      _dark ? const Color(0xFF171819) : const Color(0xFFFFFFFF);
+  Color get _panel => _dark ? const Color(0xFF222426) : const Color(0xFFF5F7FA);
+  Color get _ink => _dark ? const Color(0xFFF4F4F5) : const Color(0xFF171B22);
+  Color get _muted => _dark ? const Color(0xFFACB0B6) : const Color(0xFF657083);
+  Color get _line => _dark ? const Color(0xFF36393E) : const Color(0xFFE2E6EB);
+  Color get _accent =>
+      _dark ? const Color(0xFF85B6FF) : const Color(0xFF1565C0);
+  Future<void> _loadTheme() async {
+    await CalendarThemeSettings.load();
+    if (mounted) setState(() => _dark = CalendarThemeSettings.dark.value);
+  }
+
+  Future<void> _toggleTheme() async {
+    try {
+      await CalendarThemeSettings.setDark(!_dark);
+      if (mounted) setState(() => _dark = CalendarThemeSettings.dark.value);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Impossibile salvare il tema.')));
+    }
+  }
+
+  void _today() {
+    final now = DateTime.now();
+    setState(() {
+      _meseCorrente = DateTime(now.year, now.month, 1);
+      _annoCorrente = now.year;
+      _giornoSelezionato = DateTime(now.year, now.month, now.day);
+      if (_modalita == _ModalitaCalendario.lista)
+        _modalita = _ModalitaCalendario.calendario;
+    });
+  }
+
   FiltroStatoReminder _filtroStato = FiltroStatoReminder.tutte;
   bool _mostraEseguite = false;
 
@@ -104,6 +139,12 @@ abstract class _CalendarStateBase extends State<CalendarioScreen> {
     super.initState();
     widget.refreshNotifier?.addListener(_onExternalRefresh);
     _load();
+    CalendarThemeSettings.dark.addListener(_onThemeChanged);
+    _loadTheme();
+  }
+
+  void _onThemeChanged() {
+    if (mounted) setState(() => _dark = CalendarThemeSettings.dark.value);
   }
 
   void _onExternalRefresh() {
@@ -112,6 +153,7 @@ abstract class _CalendarStateBase extends State<CalendarioScreen> {
 
   @override
   void dispose() {
+    CalendarThemeSettings.dark.removeListener(_onThemeChanged);
     widget.refreshNotifier?.removeListener(_onExternalRefresh);
     super.dispose();
   }
@@ -169,8 +211,11 @@ abstract class _CalendarStateBase extends State<CalendarioScreen> {
 
   Color _coloreEvento(Scadenza s) {
     if (s.eseguita || !s.attiva) return Colors.grey.shade500;
-    if (s.isScaduta) return _rossoScadutaBordo;
-    return s.isEntrata ? const Color(0xFF0F9D58) : const Color(0xFF1A73E8);
+    if (s.isScaduta)
+      return _dark ? const Color(0xFFFF8989) : _rossoScadutaBordo;
+    return s.isEntrata
+        ? (_dark ? const Color(0xFF70D59B) : const Color(0xFF0F9D58))
+        : _accent;
   }
 
   void _cambiaMese(int deltaMesi) {
@@ -228,7 +273,9 @@ abstract class _CalendarStateBase extends State<CalendarioScreen> {
 
   Future<void> _apriNuovaScadenza() async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const NuovaScadenzaScreen()),
+      MaterialPageRoute(
+        builder: (_) => NuovaScadenzaScreen(initialDate: _giornoSelezionato),
+      ),
     );
     if (created == true) {
       await _load();

@@ -1,9 +1,9 @@
 {
   "name": "ainapp-functions",
-  "description": "Cloud Functions per Ainapp",
+  "description": "Archivio storico inattivo: da Build 49 usare Firebase Authentication",
   "scripts": {
-    "deploy": "firebase deploy --only functions",
-    "test": "node --test test/*.test.js"
+    "deploy": "node -e \"console.error('Functions disattivate: usare Firebase Spark'); process.exit(1)\"",
+    "test": "node -e \"if (Object.keys(require('./index.js')).length) process.exit(1); console.log('Functions disattivate')\""
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",
